@@ -96,6 +96,12 @@
       <p class="idea" aria-live="polite"></p>
       <div class="between">
         <label class="switch"><input type="checkbox" id="showBest"><span data-t="showBest">Show best moves</span></label>
+        <div class="row picks" role="group" data-aria="moveCount">
+          <button type="button" data-count="1">1</button>
+          <button type="button" data-count="2">2</button>
+          <button type="button" data-count="3">3</button>
+        </div>
+        <label class="switch"><input type="checkbox" data-idea><span data-t="showIdea">Show idea</span></label>
         <button type="button" class="send" id="toNext" data-t="toNext">Open in Next move</button>
       </div>
       <ol class="lines" data-aria="bestLines"></ol>
@@ -122,6 +128,15 @@
         <button type="button" class="primary" id="playBest"></button>
         <button type="button" id="undo" data-t="undo" title="Ctrl+Z" aria-keyshortcuts="Control+Z Meta+Z">Undo</button>
         <button type="button" id="redo" data-t="redo" title="Ctrl+Y" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z">Redo</button>
+      </div>
+      <div class="between">
+        <b data-t="moveCount">Moves to show</b>
+        <div class="row picks" role="group" data-aria="moveCount">
+          <button type="button" data-count="1">1</button>
+          <button type="button" data-count="2">2</button>
+          <button type="button" data-count="3">3</button>
+        </div>
+        <label class="switch"><input type="checkbox" data-idea><span data-t="showIdea">Show idea</span></label>
       </div>
       <ol class="lines" data-aria="bestLines"></ol>
       <button type="button" class="send" id="toReview" data-t="toReview">Continue in Game review</button>

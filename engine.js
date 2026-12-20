@@ -5,13 +5,12 @@ class Engine {
 
   // fresh: kosongkan memori mesin sebelum tiap pencarian, supaya partai yang sama selalu mendapat nilai yang sama
   constructor(multipv, fresh) {
-    this.fresh = fresh
+    Object.assign(this, { multipv, fresh })
     Engine.url ??= URL.createObjectURL(new Blob(STOCKFISH, { type: 'text/javascript' }))
     this.worker = new Worker(Engine.url)
     this.worker.onmessage = e => this.read(e.data)
     this.worker.onerror = () => Engine.failed()
     this.idle = Promise.resolve()
-    this.worker.postMessage(`setoption name MultiPV value ${multipv}`)
   }
 
   // position: "fen ... moves ..."; hasil: [{ v, depth, pv }], terbaik lebih dulu
@@ -19,6 +18,7 @@ class Engine {
     return this.idle = this.idle.then(() => new Promise(done => {
       Object.assign(this, { lines: [], onInfo, done })
       if (this.fresh) this.worker.postMessage('ucinewgame')
+      this.worker.postMessage(`setoption name MultiPV value ${this.multipv}`)
       this.worker.postMessage(`position ${position}`)
       this.worker.postMessage(`go ${limit}`)
     }))

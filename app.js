@@ -41,6 +41,7 @@ let shown = [], thinking = 0, searching = false, drill = null
 let reviewing = null // partai yang sedang diulas; tetap jalan walau pengguna pindah ke mode kalkulator (calculator.js)
 const calculating = () => tab === 'hitung'
 const hints = () => calculating() || $('#showBest').checked // tampilkan langkah terbaik: panah dan garis mesin
+let count = +saved('count') || 3, wantIdea = saved('idea') !== 'off' // pilihan pengguna, berlaku di kedua mode
 
 const board = Board($('#board'), (from, to) => calculating() ? drop(from, to) : play(from, to))
 const fenAt = p => p ? game.moves[p - 1].after : game.start
@@ -135,6 +136,9 @@ function render() {
   $('[data-tab=ringkasan]').disabled = !game.moves.length
   $('[data-tab=latihan]').disabled = !game.judged
   $('#langkah .lines').hidden = !$('#showBest').checked
+  document.body.style.setProperty('--count', count)
+  for (const b of document.querySelectorAll('[data-count]')) { b.ariaPressed = String(+b.dataset.count === count); b.disabled = !hints() }
+  for (const c of document.querySelectorAll('[data-idea]')) c.checked = wantIdea
   if (tab === 'langkah') { renderCoach(r); markMove() }
   if (tab === 'latihan') renderDrill()
   think()
@@ -169,16 +173,16 @@ function lineText(fen, pv) {
   }).join(' ')
 }
 
-// Panah samar: langkah terbaik untuk pihak yang jalan, plus pilihan lain yang hampir sama kuat (lebih samar).
+// Panah hijau samar: langkah terbaik untuk pihak yang jalan, lebih samar untuk pilihan lain yang hampir sama kuat.
+// Panah abu-abu: pilihan yang jelas lebih lemah, tampil hanya karena pengguna meminta 2 atau 3 langkah.
 // Panah biru: yang seharusnya dimainkan, bila langkah barusan salah. Di latihan hanya jawabannya yang boleh tampil
 // Panah ungu putus-putus: maksud langkah, yaitu langkah berikutnya yang diincar
 function drawArrows(lines, idea) {
   if (drill) return board.arrows(drill.arrow ? [{ ...drill.arrow, kind: 'answer' }] : [])
-  if (!hints()) return board.arrows([])
-  const r = !line.length && game.judged?.[ply - 1]
+  const r = hints() && !line.length && game.judged?.[ply - 1]
   board.arrows([
     ...(r && BAD.includes(r.label) ? [{ ...uci(game.evals[ply - 1].lines[0].pv[0]), kind: 'missed' }] : []),
-    ...lines.filter(l => l.kind).map(l => ({ ...uci(l.pv[0]), kind: l.kind })),
+    ...(hints() ? lines.map(l => ({ ...uci(l.pv[0]), kind: l.kind })) : []),
     ...(idea?.to ? [{ from: idea.from, to: idea.to, kind: 'plan' }] : []),
   ])
 }
@@ -207,6 +211,7 @@ async function seekIdea(m) {
 function renderIdea(best) {
   const box = $(`#${tab} .idea`)
   if (!box) return null
+  if (!wantIdea) { box.replaceChildren(); return null }
   const m = !calculating() ? line.at(-1) || game.moves[ply - 1] : best && new Chess(here()).move(uci(best.pv[0]))
   const key = m && m.before + m.lan
   if (m && !ideas.has(key)) {
@@ -214,7 +219,7 @@ function renderIdea(best) {
     seekIdea(m).then(idea => { ideas.set(key, idea); renderLines() })
   }
   const idea = m && ideas.get(key), targets = idea?.targets?.map(t => L.piece[t])
-  box.replaceChildren(...(idea ? [...(idea.to && hints() ? [mark('plan')] : []),
+  box.replaceChildren(...(idea ? [...(idea.to ? [mark('plan')] : []),
     L.idea[idea.kind]({ ...idea, piece: L.piece[idea.piece], both: targets && L.coach.both(targets[0], targets[1]) })] : []))
   return idea
 }
@@ -222,7 +227,7 @@ function renderIdea(best) {
 function renderLines() {
   if (calculating() && faultOf(here())) return renderBest()
   const fen = here(), c = new Chess(fen), over = c.isGameOver()
-  const lines = over ? [] : shown.filter(l => l?.pv.length).map((l, i, all) => ({ ...l, kind: !i ? 'best' : winChance(all[0].v) - winChance(l.v) < 0.05 ? 'also' : '' }))
+  const lines = over ? [] : shown.filter(l => l?.pv.length).slice(0, count).map((l, i, all) => ({ ...l, kind: !i ? 'best' : winChance(all[0].v) - winChance(l.v) < 0.05 ? 'also' : 'weak' }))
   let v = lines[0]?.v
   if (c.isCheckmate()) v = -MATE; else if (c.isDraw()) v = 0
   if (v !== undefined) {
@@ -250,6 +255,7 @@ async function think() {
   if (id !== thinking || !['langkah', 'hitung'].includes(tab) || (calculating() && faultOf(fen)) || new Chess(fen).isGameOver()) return
   let timer = 0
   searching = true
+  live.multipv = count
   const found = await live.search(uciPosition(game.start, [...game.moves.slice(0, ply), ...line]), calculating() ? searchLimit() : 'depth 24', lines => {
     if (id !== thinking || lines[0].depth < 10) return // pencarian awal masih berganti-ganti, panahnya akan berkedip
     timer ||= setTimeout(() => { timer = 0; if (id === thinking) { shown = lines; renderLines() } }, 150)
@@ -526,6 +532,8 @@ $('#sample').addEventListener('click', () => startReview(SAMPLE))
 $('#begin').addEventListener('click', () => { open('langkah'); go(1) })
 $('#train').addEventListener('click', () => startDrill())
 $('#flip').addEventListener('click', () => { flipped = !flipped; render() })
+for (const b of document.querySelectorAll('[data-count]')) b.addEventListener('click', () => { save('count', count = +b.dataset.count); render() })
+for (const c of document.querySelectorAll('[data-idea]')) c.addEventListener('change', () => { wantIdea = c.checked; save('idea', wantIdea ? 'on' : 'off'); render() })
 $('#showBest').checked = saved('best') !== 'off'
 $('#showBest').addEventListener('change', e => { save('best', e.target.checked ? 'on' : 'off'); render() })
 $('#following').addEventListener('click', followingDrill)
