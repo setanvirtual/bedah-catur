@@ -76,8 +76,9 @@ i:is(.wq, .bq) { background-position-x: 80% } i:is(.wk, .bk) { background-positi
 .overlay > svg { position: absolute; inset: 0 }
 /* panah: hijau samar = langkah terbaik sekarang, lebih samar = hampir sama kuat, biru = yang seharusnya dimainkan */
 .overlay g { --a: #1f8f2e } .overlay g path { stroke: var(--a); stroke-width: .2; fill: none } .overlay g polygon { fill: var(--a) }
-.overlay .best { opacity: .5 } .overlay .also { opacity: .24 } .overlay .answer { opacity: .75 } .overlay .missed { --a: #1c5fd4; opacity: .6 }
-.mark { margin-right: 7px; color: transparent } .mark.best { color: #1f8f2e } .mark.also { color: #8fc796 } .mark.missed { color: #1c5fd4 }
+.overlay g.best { opacity: .5 } .overlay g.also { opacity: .24 } .overlay g.answer { opacity: .75 } .overlay g.missed { --a: #1c5fd4; opacity: .6 }
+.overlay g.plan { --a: #a3127a; opacity: .5 } .overlay g.plan path { stroke-dasharray: .26 .14; stroke-width: .14 }
+.mark { margin-right: 7px; color: transparent } .mark.best { color: #1f8f2e } .mark.also { color: #8fc796 } .mark.missed { color: #1c5fd4 } .mark.plan { color: #a3127a }
 .overlay span { position: absolute; width: 5.4%; aspect-ratio: 1; translate: -50% -50% }
 .overlay span .ic { display: block; width: 100%; height: 100% }
 .ic { width: 1.25em; height: 1.25em; vertical-align: -.25em; fill: var(--k, #fff); stroke-linejoin: round; stroke-linecap: round }
@@ -108,8 +109,8 @@ i:is(.wq, .bq) { background-position-x: 80% } i:is(.wk, .bk) { background-positi
 .tabs button:hover { color: var(--ink) } .tabs button:disabled { color: #aca4bd; cursor: default }
 .tabs [aria-current] { color: var(--violet); border-color: var(--violet) }
 .row { display: flex; flex-wrap: wrap; gap: 8px }
-.sheet .row > button, .sheet article > button, #older, .file { min-height: 44px; padding: 8px 16px; border-radius: 8px; font-weight: 600; background: var(--tint); color: #42299f }
-.sheet .row > button:hover, .sheet article > button:hover, #older:hover, .file:hover { background: #e0d9f7 }
+.sheet .row > button, .sheet article > button, #older, .file, .send { min-height: 44px; padding: 8px 16px; border-radius: 8px; font-weight: 600; background: var(--tint); color: #42299f }
+.sheet .row > button:hover, .sheet article > button:hover, #older:hover, .file:hover, .send:hover { background: #e0d9f7 }
 .sheet .row > .primary, .sheet .row > [aria-pressed=true] { background: var(--violet); color: #fff }
 .sheet .row > .primary:hover { background: #4629b4 }
 form label { display: block; font-weight: 600; margin-bottom: 6px }
@@ -147,10 +148,12 @@ h3 { margin: 16px 0 6px; font-size: 16px; font-weight: 600 } .help, #fen-note { 
 .limits button { flex: 1; min-width: 0; padding-inline: 2px !important; white-space: nowrap } .limits + .help { margin: 6px 0 0 }
 .rights { display: grid; grid-template-columns: repeat(4, 1fr) } .rights button { padding-inline: 4px !important; font-size: 14px; white-space: nowrap } .row button:disabled { opacity: .45; cursor: default }
 #position { margin-top: 16px } #fen { font-size: 14px } #fen-note { min-height: 21px; margin-top: 4px }
-#coach, #drill { min-height: 148px; margin-bottom: 6px }
+#coach, #drill { min-height: 118px; margin-bottom: 6px }
+.idea { min-height: 26px; margin-bottom: 4px } #hitung .idea { margin-block: 2px 8px }
 #drill { margin-top: 14px; min-height: 120px }
 h2 { font-size: 21px; font-weight: 700; line-height: 1.3 } h2 small { font-size: 16px; font-weight: 500; color: var(--soft) } h2 .ic { margin-right: 8px }
 article p { margin-top: 4px; max-width: 60ch } article > button { margin-top: 10px } .verdict { font-weight: 600 }
+.between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; margin-bottom: 6px } #toReview { width: 100%; margin-top: 12px }
 .switch { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer }
 .switch input { width: 20px; height: 20px; margin: 0; accent-color: var(--violet); cursor: pointer }
 .lines { min-height: 118px; border-block: 1px solid var(--rule); margin-inline: -20px; padding: 4px 12px }
@@ -160,8 +163,11 @@ article p { margin-top: 4px; max-width: 60ch } article > button { margin-top: 10
 .lines b { display: inline-block; min-width: 58px; margin-right: 6px; padding: 1px 6px; border-radius: 5px; text-align: center; font-size: 14px; background: var(--ink); color: #fff }
 .lines b.white { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink) }
 #moves { position: relative; max-height: max(220px, 100dvh - 508px); overflow-y: auto; margin: 8px -20px -8px; padding: 0 12px }
-#moves div { display: grid; grid-template-columns: 44px 1fr 1fr; border-bottom: 1px solid var(--rule) }
+#moves .pair { display: grid; grid-template-columns: 44px 1fr 1fr; border-bottom: 1px solid var(--rule) }
 #moves span { padding: 7px 8px; color: var(--soft) }
+/* cabang langkah alternatif: menjorok di bawah langkah yang digantikannya, garis tegaknya menandai tingkatnya */
+.branch { margin-left: 12px; padding-left: 8px; border-left: 2px solid var(--rule) } .pair + .branch { margin-top: 4px } .branch + .pair { border-top: 1px solid var(--rule); margin-top: 4px }
+.branch p { display: flex; flex-wrap: wrap; align-items: center; font-size: 15px } .branch span { padding: 4px 2px 4px 6px !important } .branch button { min-height: 34px !important; padding: 2px 6px !important }
 #moves button { min-height: 38px; padding: 2px 8px; text-align: start; font-weight: 500 } #moves .ic { margin-right: 8px }
 #moves button:hover { background: var(--tint) } #moves [aria-current] { background: var(--violet) !important; color: #fff }
 

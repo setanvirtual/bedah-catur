@@ -6,15 +6,16 @@ let past = [], future = [] // keadaan papan untuk Undo dan Redo
 let depth = +saved('depth') || 24, seconds = +saved('time') || 0 // batas pencarian pilihan pengguna; 0 detik = tanpa batas
 const searchLimit = () => `depth ${depth}${seconds ? ` movetime ${seconds * 1000}` : ''}`
 // keadaan mode yang sedang tidak tampil
-let parked = { game: { moves: [], heads: {}, start: START, evals: [], judged: null }, ply: 0, line: [], flipped: false, tab: 'hitung' }
+let parked = { game: blank(), ply: 0, line: [], flipped: false, tab: 'hitung' }
 
 // ---------- Menyusun papan ----------
-const snapshot = () => ({ start: game.start, line })
+const snapshot = () => ({ game, line })
 const remember = () => { past.push(snapshot()); future = [] } // dipanggil sebelum tiap perubahan
 
-function place(fen) {
+// origin: tempat asal posisi ini di ulasan, supaya langkahnya bisa dibawa pulang; putus begitu papan disusun ulang
+function place(fen, origin = null) {
   remember()
-  game = { ...game, start: fen }; line = []
+  game = { ...blank(fen), origin }; line = []
   render()
 }
 
@@ -51,9 +52,8 @@ function drop(from, to) {
 // Ambil satu keadaan dari tumpukan from; keadaan sekarang disimpan di tumpukan sebaliknya
 function travel(from, to) {
   if (!from.length) return
-  to.push(snapshot())
-  const then = from.pop()
-  game = { ...game, start: then.start }; line = then.line
+  to.push(snapshot());
+  ({ game, line } = from.pop())
   render()
 }
 const undo = () => travel(past, future), redo = () => travel(future, past)
@@ -122,7 +122,7 @@ function renderBest(best, ending) {
   if (fault) {
     shown = []
     board.arrows([])
-    $('#hitung .lines').replaceChildren()
+    $('#hitung .lines').replaceChildren(); $('#hitung .idea').replaceChildren()
     $('#bar div').style.height = '50%'; $('#bar span').textContent = ''
   }
   const san = best && firstSan(here(), best)
@@ -151,12 +151,41 @@ function route() {
 }
 addEventListener('hashchange', route)
 
+// Ulasan -> kalkulator: posisi yang sedang tampil
+function toNext() {
+  const fen = here(), origin = { game, ply, line }, side = flipped
+  location.hash = '#next'; route()
+  flipped = side
+  place(fen, origin)
+}
+
+// Kalkulator -> ulasan. Bila posisinya berasal dari partai di ulasan, langkahnya jadi cabang di partai itu;
+// bila tidak, langkahnya diulas sebagai partai baru, atau posisinya dibuka untuk dianalisis
+function toReview() {
+  const { start, origin } = game, made = line, side = flipped
+  location.hash = '#review'; route()
+  if (origin?.game === game) return explore(origin.ply, [...origin.line, ...made])
+  if (made.length) {
+    const c = new Chess(start)
+    for (const m of made) c.move(m.san)
+    startReview(c.pgn())
+  } else if (mayReplace()) {
+    reviewing = null
+    game = blank(start); ply = 0; line = []
+    renderMoves(); open('langkah')
+  }
+  flipped = side
+  render()
+}
+
 // ---------- Kejadian ----------
 for (const b of document.querySelectorAll('[data-turn]')) b.addEventListener('click', () => edit(() => {}, b.dataset.turn))
 for (const b of document.querySelectorAll('[data-right]')) b.addEventListener('click', () => edit(() => {}, undefined, b.dataset.right))
 for (const b of document.querySelectorAll('[data-depth]')) b.addEventListener('click', () => { save('depth', depth = +b.dataset.depth); render() })
 for (const b of document.querySelectorAll('[data-time]')) b.addEventListener('click', () => { save('time', seconds = +b.dataset.time); render() })
 $('#playBest').addEventListener('click', playBest)
+$('#toNext').addEventListener('click', toNext)
+$('#toReview').addEventListener('click', toReview)
 $('#undo').addEventListener('click', undo)
 $('#redo').addEventListener('click', redo)
 $('#startBoard').addEventListener('click', () => place(START))

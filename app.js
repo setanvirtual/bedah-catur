@@ -34,8 +34,9 @@ const SAMPLE = `[White "Paul Morphy"]
 
 Engine.failed = () => { $('#progress p').textContent = say('engineFailed') }
 const pool = [], live = new Engine(3)
-let game = { moves: [], heads: {}, start: START, evals: [], judged: null }
-let ply = 0, line = [], flipped = false, tab = 'partai' // line: langkah percobaan dari posisi ply
+const blank = (start = START) => ({ moves: [], heads: {}, start, evals: [], judged: null, alts: {} }) // alts: langkah alternatif, lihat review.js
+let game = blank()
+let ply = 0, line = [], flipped = false, tab = 'partai' // line: langkah alternatif dari posisi partai ke-ply
 let shown = [], thinking = 0, searching = false, drill = null
 let reviewing = null // partai yang sedang diulas; tetap jalan walau pengguna pindah ke mode kalkulator (calculator.js)
 const calculating = () => tab === 'hitung'
@@ -56,19 +57,34 @@ const moveNo = m => `${m.before.split(' ')[5]}${m.color === 'w' ? '.' : '...'}`
 const percent = x => x === null ? '–' : x.toLocaleString(L.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 
 // ---------- Navigasi dan langkah di papan ----------
-function go(p) { if (drill) open('langkah'); line = []; ply = Math.max(0, Math.min(game.moves.length, p)); render() }
+function visit(p, path = []) { if (drill) open('langkah'); line = [...path]; ply = Math.max(0, Math.min(game.moves.length, p)); render() }
+const go = p => visit(p)
+
+// Pindah ke ujung garis ini, dan simpan sebagai cabang bila belum ada
+function explore(p, path) {
+  const to = graft(game.alts, game.moves, p, path)
+  ply = to.ply; line = to.line
+  if (to.fresh) renderMoves()
+  tab === 'langkah' ? render() : open('langkah')
+}
+
 const step = {
   first: () => { if (!calculating()) go(0) },
   last: () => { if (!calculating()) go(game.moves.length) },
-  next: () => { if (calculating()) playBest(); else if (!line.length) go(ply + 1) },
-  back: () => { if (calculating()) undo(); else if (line.length) { line.pop(); render() } else go(ply - 1) },
+  next: () => {
+    if (calculating()) return playBest()
+    if (!line.length && ply < game.moves.length) return go(ply + 1)
+    const [then] = branchesAt(game.alts, ply, line)
+    if (then) visit(ply, [...line, then.m])
+  },
+  back: () => { if (calculating()) undo(); else if (line.length) visit(ply, line.slice(0, -1)); else go(ply - 1) },
 }
 
 function open(name) {
   tab = name
   for (const b of document.querySelectorAll('[data-tab]')) b.ariaCurrent = b.dataset.tab === name ? 'page' : null
   for (const p of document.querySelectorAll('.page')) p.hidden = p.id !== name
-  if (name !== 'latihan') drill = null
+  if (name !== 'latihan' && drill) { drill = null; line = [] } // percobaan di latihan bukan cabang
   if (name === 'langkah' || name === 'latihan') scrollTo(0, 0) // di HP tombolnya ada di bawah, papannya di atas
   render()
 }
@@ -83,9 +99,7 @@ async function play(from, to, want) { // want: bidak promosi yang sudah dipilih 
   }
   if (calculating()) { remember(); line = [...line, m]; return render() }
   if (drill) return answer(m)
-  if (!line.length && game.moves[ply]?.lan === m.lan) return go(ply + 1)
-  line.push(m)
-  tab === 'langkah' ? render() : open('langkah')
+  explore(ply, [...line, m])
 }
 
 function askPromotion(color) {
@@ -112,6 +126,7 @@ function render() {
   }
   shown = line.length ? [] : game.evals[ply]?.lines || []
   renderLines()
+  $('#graph').hidden = !game.judged
   if (game.judged) {
     const range = $('#graph input')
     range.value = ply
@@ -135,11 +150,12 @@ function renderCoach(r) {
     )
     if (!r.isBest && r.label !== 'book') {
       const best = uci(game.evals[ply - 1].lines[0].pv[0])
-      box.append(el('button', { type: 'button', onclick: () => { line = []; ply--; line.push(new Chess(here()).move(best)); render() } }, ...(BAD.includes(r.label) && hints() ? [mark('missed')] : []), say('tryMove', firstSan(m.before, game.evals[ply - 1].lines[0]))))
+      box.append(el('button', { type: 'button', onclick: () => explore(ply - 1, [new Chess(m.before).move(best)]) }, ...(BAD.includes(r.label) && hints() ? [mark('missed')] : []), say('tryMove', firstSan(m.before, game.evals[ply - 1].lines[0]))))
     }
   } else if (line.length) {
-    box.replaceChildren(el('h2', {}, say('variation')), el('p', {}, lineText(line[0].before, line.map(m => m.lan))),
-      el('button', { type: 'button', onclick: () => go(ply) }, say(game.moves.length ? 'toGame' : 'toStart')))
+    box.replaceChildren(el('h2', {}, say('variation')), el('p', {}, lineText(line[0].before, line.map(m => m.lan))), el('div', { className: 'row' },
+      el('button', { type: 'button', onclick: () => go(ply) }, say(game.moves.length ? 'toGame' : 'toStart')),
+      el('button', { type: 'button', onclick: () => { cut(game.alts, ply, line); line.pop(); renderMoves(); render() } }, say('deleteLine'))))
   } else if (last) box.replaceChildren(el('h2', {}, `${moveNo(last)} ${figurine(last.san)}`))
   else box.replaceChildren(el('h2', {}, say('first')), el('p', {}, say(game.moves.length ? 'howToStep' : 'howToExplore')))
 }
@@ -155,14 +171,52 @@ function lineText(fen, pv) {
 
 // Panah samar: langkah terbaik untuk pihak yang jalan, plus pilihan lain yang hampir sama kuat (lebih samar).
 // Panah biru: yang seharusnya dimainkan, bila langkah barusan salah. Di latihan hanya jawabannya yang boleh tampil
-function drawArrows(lines) {
+// Panah ungu putus-putus: maksud langkah, yaitu langkah berikutnya yang diincar
+function drawArrows(lines, idea) {
   if (drill) return board.arrows(drill.arrow ? [{ ...drill.arrow, kind: 'answer' }] : [])
   if (!hints()) return board.arrows([])
   const r = !line.length && game.judged?.[ply - 1]
   board.arrows([
     ...(r && BAD.includes(r.label) ? [{ ...uci(game.evals[ply - 1].lines[0].pv[0]), kind: 'missed' }] : []),
     ...lines.filter(l => l.kind).map(l => ({ ...uci(l.pv[0]), kind: l.kind })),
+    ...(idea?.to ? [{ from: idea.from, to: idea.to, kind: 'plan' }] : []),
   ])
+}
+
+// ---------- Maksud langkah ----------
+const ideas = new Map() // langkah -> maksudnya; undefined selama masih dicari, null bila tidak ada yang bisa dipastikan
+let scout = null // mesin terpisah, supaya analisis utama tidak terganggu
+
+// Mesin diminta mencari langkah berikutnya untuk pihak yang sama, seandainya lawan diam saja
+async function seekIdea(m) {
+  const c = new Chess(m.after), f = m.after.split(' ')
+  if (c.isGameOver()) return null
+  scout ??= new Engine(1, true)
+  if (!c.isCheck()) {
+    const base = [f[0], m.color, f[2], '-', 0, 1].join(' ')
+    return ideaFrom(m, base, (await scout.search(`fen ${base}`, 'depth 12'))[0])
+  }
+  // lawan sedang diskak dan tidak bisa diam: lihat langkah kita sesudah jawaban terbaiknya
+  const [line] = await scout.search(`fen ${m.after}`, 'depth 12')
+  if (!(line?.pv.length > 1)) return null
+  c.move(uci(line.pv[0]))
+  return ideaFrom(m, c.fen(), { v: -line.v, pv: line.pv.slice(1) })
+}
+
+// Di ulasan: maksud langkah yang baru dimainkan. Di kalkulator: maksud langkah terbaik yang disarankan
+function renderIdea(best) {
+  const box = $(`#${tab} .idea`)
+  if (!box) return null
+  const m = !calculating() ? line.at(-1) || game.moves[ply - 1] : best && new Chess(here()).move(uci(best.pv[0]))
+  const key = m && m.before + m.lan
+  if (m && !ideas.has(key)) {
+    ideas.set(key, undefined)
+    seekIdea(m).then(idea => { ideas.set(key, idea); renderLines() })
+  }
+  const idea = m && ideas.get(key), targets = idea?.targets?.map(t => L.piece[t])
+  box.replaceChildren(...(idea ? [...(idea.to && hints() ? [mark('plan')] : []),
+    L.idea[idea.kind]({ ...idea, piece: L.piece[idea.piece], both: targets && L.coach.both(targets[0], targets[1]) })] : []))
+  return idea
 }
 
 function renderLines() {
@@ -179,7 +233,7 @@ function renderLines() {
     bar.className = `${flipped ? 'flipped ' : ''}${w >= 0 ? 'white' : 'black'}`
     bar.ariaLabel = say('evaluation', evalText(w))
   }
-  drawArrows(lines)
+  drawArrows(lines, renderIdea(lines[0]))
   const ending = !over ? '' : c.isCheckmate() ? say('checkmate', L.side[other(c.turn())]) : say('draw')
   if (calculating()) renderBest(lines[0], ending)
   $(`#${tab} .lines`)?.replaceChildren(...(over
@@ -203,23 +257,56 @@ async function think() {
   if (id === thinking) { searching = false; shown = found; renderLines() }
 }
 
+const spots = new Map() // tempat di pohon -> tombolnya di daftar, untuk menandai posisi yang tampil
+const spotKey = (p, path) => `${p} ${path.map(m => m.lan).join(' ')}`
+function moveButton(p, path, m) {
+  const b = el('button', { type: 'button', ariaLabel: `${moveNo(m)} ${m.san}`, onclick: () => visit(p, path) }, figurine(m.san))
+  spots.set(spotKey(p, path), b)
+  return b
+}
+
+// Langkah partai dua kolom; cabang yang menggantikan sebuah langkah menjorok tepat di bawahnya, seperti di chess.com
 function renderMoves() {
-  const rows = []
-  game.moves.forEach((m, i) => {
-    if (m.color === 'w' || !i) rows.push(el('div', {}, el('span', {}, `${m.before.split(' ')[5]}.`), ...(m.color === 'b' ? [el('span', {}, '…')] : [])))
-    const b = el('button', { type: 'button', onclick: () => go(i + 1) }, figurine(m.san)), r = game.judged?.[i]
-    if (r) { b.ariaLabel = `${moveNo(m)} ${m.san}, ${L.labels[r.label]}`; withIcon(r.label, b) }
-    rows.at(-1).append(b)
-  })
+  const { moves, judged, alts } = game, rows = []
+  let row = null
+  spots.clear()
+  for (let i = 0; i <= moves.length; i++) {
+    const m = moves[i], r = judged?.[i]
+    if (m) {
+      if (m.color === 'w' || !row) rows.push(row = el('div', { className: 'pair' }, el('span', {}, `${m.before.split(' ')[5]}.`), ...(m.color === 'b' ? [el('span', {}, '…')] : [])))
+      const b = moveButton(i + 1, [], m)
+      if (r) { b.ariaLabel += `, ${L.labels[r.label]}`; withIcon(r.label, b) }
+      row.append(b)
+    }
+    if (!alts[i]) continue
+    if (m?.color === 'w') row.append(el('span', {}, '…')) // langkah Hitam pindah ke baris baru di bawah cabangnya
+    rows.push(...alts[i].map(n => branch(i, [], n)))
+    row = null
+  }
   $('#moves').replaceChildren(...rows)
 }
 
+// Langkah berurutan ditulis sebaris; begitu ada beberapa pilihan, masing-masing jadi cabang sendiri di bawahnya
+function branch(p, path, node) {
+  const text = el('p', {}), box = el('div', { className: 'branch' }, text)
+  for (;;) {
+    const m = node.m
+    path = [...path, m]
+    if (m.color === 'w' || !text.firstChild) text.append(el('span', {}, moveNo(m)))
+    text.append(moveButton(p, path, m))
+    if (node.next.length !== 1) break
+    node = node.next[0]
+  }
+  box.append(...node.next.map(n => branch(p, path, n)))
+  return box
+}
+
 function markMove() {
-  const box = $('#moves'), now = box.querySelectorAll('button')[ply - 1]
+  const box = $('#moves'), now = spots.get(spotKey(ply, line))
   box.querySelector('[aria-current]')?.removeAttribute('aria-current')
   if (!now) return
   now.setAttribute('aria-current', 'step')
-  box.scrollTop = now.offsetTop - box.clientHeight / 2
+  box.scrollTop += now.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 2
 }
 
 function renderSummary() {
@@ -252,7 +339,6 @@ function renderGraph() {
   $('#dots').innerHTML = judged.map((r, i) => ['brilliant', 'great', 'mistake', 'miss', 'blunder'].includes(r.label)
     ? `<i class="${r.label}" style="left:${(i + 1) / n * 100}%;top:${y[i + 1]}%"></i>` : '').join('')
   $('#graph input').max = n
-  $('#graph').hidden = false
 }
 
 // ---------- Mengulas satu partai ----------
@@ -269,16 +355,20 @@ async function sweep(me, positions, nodes, tick) {
   }))
 }
 
+// Partai baru membuang langkah alternatif yang sudah dibuat di partai sekarang, jadi tanya dulu
+const mayReplace = () => !Object.keys(game.alts).length || confirm(say('dropLines'))
+
 async function startReview(pgn) {
   const c = new Chess()
   try { c.loadPgn(pgn) } catch { return notice('badPgn') }
   const moves = c.history({ verbose: true }), heads = c.getHeaders(), n = moves.length
   if (!n) return notice('emptyPgn')
   if (faultOf(moves[0].before)) return notice('badPgn')
+  if (!mayReplace()) return
   const mine = heads.Black?.toLowerCase() === saved('user') ? 'b' : 'w', over = c.isGameOver()
-  const me = game = reviewing = { moves, heads, start: moves[0].before, evals: [], judged: null, mine }
+  const me = game = reviewing = { ...blank(moves[0].before), moves, heads, mine }
   flipped = mine === 'b'; ply = 0; line = []
-  $('#summary').hidden = true; $('#progress').hidden = false; $('#graph').hidden = true
+  $('#summary').hidden = true; $('#progress').hidden = false
   renderMoves(); open('ringkasan')
   while (pool.length < POOL) pool.push(new Engine(2, true))
   if (over) me.evals[n] = { lines: [{ v: c.isCheckmate() ? -MATE : 0, pv: [] }] }

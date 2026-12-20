@@ -72,7 +72,7 @@ function forkTargets(fen, square) {
   const c = new Chess(fen), me = c.get(square)
   if (exchange(c, square)) return []
   return officers(c, other(me.color), 'nbrqk').filter(p => c.attackers(p.square, me.color).includes(square)
-    && (VALUE[p.type] > VALUE[me.type] || !c.attackers(p.square, p.color).length)).map(p => p.type)
+    && (VALUE[p.type] > VALUE[me.type] || !c.attackers(p.square, p.color).length)).map(p => p.type).sort((a, b) => VALUE[b] - VALUE[a])
 }
 
 // 0 pembukaan, 1 babak tengah, 2 babak akhir: pembagi fase lichess berdasarkan jumlah perwira
@@ -167,6 +167,58 @@ function explain(moves, evals, judged, i) {
     else if (m.san.startsWith('O-O')) out.push(text.castled)
   }
   return out.join(' ')
+}
+
+// ---------- Maksud langkah ----------
+// Ciri taktis sebuah langkah di posisi fen, yang terpenting dulu: menang perwira, promosi, fork, menang pion, rokade
+function motif(fen, lan) {
+  const c = new Chess(fen), m = c.moves({ verbose: true }).find(x => x.lan === lan)
+  if (!m) return null
+  const targets = forkTargets(m.after, m.to), take = m.captured && exchange(c, m.to) ? { kind: 'take', piece: m.captured } : null
+  if (take && take.piece !== 'p') return take
+  return m.promotion ? { kind: 'promote' } : targets.length > 1 ? { kind: 'fork', targets } : take || (m.san.startsWith('O-O') ? { kind: 'castle' } : null)
+}
+
+// Apa yang diincar langkah m. base: posisi saat pihak yang sama mendapat giliran lagi; line: garis mesin dari situ.
+// Hasilnya { kind: kunci di L.idea, ... } atau null bila tidak ada yang bisa dipastikan
+function ideaFrom(m, base, line) {
+  const next = line?.pv.length ? new Chess(base).move(uci(line.pv[0])) : null
+  const told = next && { san: figurine(next.san), from: next.from, to: next.to }
+  if (next) {
+    const found = line.v > 0 && isMate(line.v) && mateIn(line.v) <= 4 ? { kind: 'mate', n: mateIn(line.v) } : motif(base, next.lan)
+    // ancaman yang sama sudah ada sebelum langkah m: itu bukan maksud langkah m
+    if (found && motif(m.before, next.lan)?.kind !== found.kind) return { ...told, ...found }
+  }
+  if (m.captured) return null // maksudnya ya makan itu sendiri
+  if (phaseOf(m.before) === 0) {
+    if ('nb'.includes(m.piece) && m.from[1] === (m.color === 'w' ? '1' : '8')) return { kind: 'develop', piece: m.piece }
+    if (m.piece === 'p' && /^[de][45]$/.test(m.to)) return { kind: 'center' }
+  }
+  return next && !new Chess(m.before).moves({ verbose: true }).some(x => x.lan === next.lan) ? { ...told, kind: 'next' } : null
+}
+
+// ---------- Pohon langkah alternatif ----------
+// alts[p] berisi cabang yang menggantikan langkah partai ke-p; tiap simpul { m, next: [simpul lanjutannya] }
+const branchesAt = (alts, ply, line) => line.reduce((list, m) => list.find(n => n.m.lan === m.lan)?.next ?? [], alts[ply] ?? [])
+
+// Simpan garis ini ke pohon. Bagian awal yang sama dengan partainya bukan cabang, jadi ply dimajukan
+function graft(alts, moves, ply, line) {
+  line = [...line]
+  while (line.length && moves[ply]?.lan === line[0].lan) { line.shift(); ply++ }
+  let fresh = false, list = line.length ? alts[ply] ??= [] : []
+  for (const m of line) {
+    let node = list.find(n => n.m.lan === m.lan)
+    if (!node) { list.push(node = { m, next: [] }); fresh = true }
+    list = node.next
+  }
+  return { ply, line, fresh }
+}
+
+// Buang langkah terakhir garis ini beserta semua lanjutannya
+function cut(alts, ply, line) {
+  const list = branchesAt(alts, ply, line.slice(0, -1))
+  list.splice(list.findIndex(n => n.m.lan === line.at(-1).lan), 1)
+  if (!alts[ply].length) delete alts[ply]
 }
 
 // ---------- Posisi susunan sendiri (mode kalkulator) ----------

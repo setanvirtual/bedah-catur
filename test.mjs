@@ -73,9 +73,46 @@ assert.equal(materialGain(history('1. e4 c5 2. Nf3 Nc6 3. d4 cxd4 4. Nxd4 g6')[7
   const fen = 'r1bqk2r/1p1pppbp/p1n2np1/8/2BNP3/2N1B3/PPP2PPP/R2QK2R w KQkq - 2 8', pv = 'd4c6 b7c6 e4e5 f6g4 d1g4 d7d5 g4f3 d5c4 f3c6 c8d7'.split(' ')
   assert.equal(materialGain(fen, pv), 0)
 }
-assert.deepEqual(forkTargets('r3k3/2N5/8/8/8/8/8/4K3 b - - 0 1', 'c7'), ['r', 'k'])
+assert.deepEqual(forkTargets('r3k3/2N5/8/8/8/8/8/4K3 b - - 0 1', 'c7'), ['k', 'r'])
 assert.deepEqual(forkTargets('r2qk3/2N5/8/8/8/8/8/4K3 b - - 0 1', 'c7'), []) // kudanya sendiri bisa dimakan
 assert.deepEqual([new Chess().fen(), '4k3/8/8/8/8/8/8/R3K3 w - - 0 1'].map(phaseOf), [0, 2])
+
+// maksud langkah: Nb5 mengincar Nxc7+, fork raja dan benteng; ancaman yang sudah ada sebelumnya tidak diakui
+{
+  const moves = history('1. d4 d5 2. Bf4 Nf6 3. Nc3 e6 4. Nb5 Bd6 5. a3'), nb5 = moves[6]
+  const again = m => { const f = m.after.split(' '); return [f[0], m.color, f[2], '-', 0, 1].join(' ') }
+  const idea = ideaFrom(nb5, again(nb5), { v: 300, pv: ['b5c7'] })
+  assert.deepEqual([idea.kind, idea.san, idea.from, idea.to, idea.targets], ['fork', '♞xc7+', 'b5', 'c7', ['k', 'r']])
+  const said = i => L.idea[i.kind]({ ...i, both: L.coach.both(...(i.targets ?? []).map(t => L.piece[t])) })
+  assert.equal(said(idea), 'Idea: ♞xc7+ next, a fork that attacks the king and the rook at once.')
+  L = TEXT.id; assert.equal(said(idea), 'Tujuannya ♞xc7+, fork yang menyerang raja dan benteng sekaligus.'); L = TEXT.en
+  assert.equal(ideaFrom(moves[8], again(moves[8]), { v: 300, pv: ['b5d6'] }), null) // a3 tidak menyebabkan Nxd6+
+  assert.equal(ideaFrom(moves[0], again(moves[0]), { v: 60, pv: ['c2c4'] }).kind, 'center')
+  assert.equal(ideaFrom(moves[4], again(moves[4]), { v: 60, pv: ['e2e4'] }).kind, 'develop')
+  const qh5 = history('1. e4 e5 2. Bc4 Nc6 3. Qh5')[4]
+  assert.deepEqual([ideaFrom(qh5, again(qh5), { v: MATE - 1, pv: ['h5f7'] })].map(i => [i.kind, i.n, i.san])[0], ['mate', 1, '♛xf7#'])
+  assert.equal(ideaFrom(qh5, again(qh5), undefined), null)
+  // menterinya di c7: yang disebut makan menteri, bukan fork-nya
+  assert.deepEqual(motif('r3k2r/1pq2ppp/p1np1n2/2bNp3/2P1P3/P7/1P2BPPP/R1BQ1RK1 w kq - 0 14', 'd5c7'), { kind: 'take', piece: 'q' })
+}
+
+// pohon langkah alternatif: cabang, percabangan bertingkat, garis yang mengikuti partai dulu, dan penghapusan
+{
+  const moves = history('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6'), alts = {}
+  const path = (p, ...sans) => { const c = new Chess(p ? moves[p - 1].after : moves[0].before); return sans.map(s => c.move(s)) }
+  const names = list => list.map(n => n.m.san + (n.next.length ? `(${names(n.next)})` : '')).join()
+  assert.deepEqual(graft(alts, moves, 2, path(2, 'Nc3', 'Nf6')).fresh, true)
+  assert.equal(graft(alts, moves, 2, path(2, 'Nc3')).fresh, false) // sudah ada
+  graft(alts, moves, 2, path(2, 'Nc3', 'Nc6', 'f4')); graft(alts, moves, 2, path(2, 'd4'))
+  assert.equal(names(alts[2]), 'Nc3(Nf6,Nc6(f4)),d4')
+  assert.deepEqual(branchesAt(alts, 2, path(2, 'Nc3')).map(n => n.m.san), ['Nf6', 'Nc6'])
+  // Nf3 Nc6 sama dengan partainya, jadi cabangnya baru mulai di langkah ke-4
+  const to = graft(alts, moves, 2, path(2, 'Nf3', 'Nc6', 'Bc4'))
+  assert.deepEqual([to.ply, to.line.map(m => m.san), names(alts[4])], [4, ['Bc4'], 'Bc4'])
+  assert.deepEqual(graft(alts, moves, 0, path(0, 'e4', 'e5')), { ply: 2, line: [], fresh: false })
+  cut(alts, 2, path(2, 'Nc3', 'Nc6')); assert.equal(names(alts[2]), 'Nc3(Nf6),d4')
+  cut(alts, 4, path(4, 'Bc4')); assert.equal(4 in alts, false)
+}
 
 // posisi susunan sendiri: hak rokade dari letak bidak, FEN yang diketik, dan posisi mustahil yang dicegat sebelum sampai ke mesin
 {
