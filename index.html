@@ -115,7 +115,8 @@
       <article id="best" aria-live="polite"></article>
       <div class="row">
         <button type="button" class="primary" id="playBest"></button>
-        <button type="button" id="undo" data-t="undo">Undo</button>
+        <button type="button" id="undo" data-t="undo" title="Ctrl+Z" aria-keyshortcuts="Control+Z Meta+Z">Undo</button>
+        <button type="button" id="redo" data-t="redo" title="Ctrl+Y" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z">Redo</button>
       </div>
       <ol class="lines" data-aria="bestLines"></ol>
       <div class="limits">
@@ -152,7 +153,7 @@
         <button type="button" data-right="q"></button>
       </div>
       <h3 data-t="setUp">Set up the board</h3>
-      <p class="help" data-t="setUpHelp">Drag pieces onto the board, or tap a piece and then tap squares. ✕ erases. A legal move on the board is played as a move.</p>
+      <p class="help" data-t="setUpHelp">Drag pieces onto the board, or tap a piece and then tap squares. ✕ erases. A legal move on the board is played as a move. Ctrl+Z undoes, Ctrl+Y redoes.</p>
       <form id="position">
         <label for="fen" data-t="fen">Position code (FEN)</label>
         <div class="row">

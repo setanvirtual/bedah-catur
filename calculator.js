@@ -2,15 +2,18 @@
 // Mode kedua: kalkulator langkah berikutnya. Memakai papan, mesin, dan render() yang sama dengan mode ulasan (app.js).
 // Bedanya, papan bebas disusun: game.start adalah susunannya, line adalah langkah yang sudah dimainkan dari situ.
 let brush = '' // bidak di kuas ('wq'), 'x' untuk menghapus, atau kosong
-let past = [] // keadaan sebelum tiap perubahan, untuk Undo
+let past = [], future = [] // keadaan papan untuk Undo dan Redo
 let depth = +saved('depth') || 24, seconds = +saved('time') || 0 // batas pencarian pilihan pengguna; 0 detik = tanpa batas
 const searchLimit = () => `depth ${depth}${seconds ? ` movetime ${seconds * 1000}` : ''}`
 // keadaan mode yang sedang tidak tampil
 let parked = { game: { moves: [], heads: {}, start: START, evals: [], judged: null }, ply: 0, line: [], flipped: false, tab: 'hitung' }
 
 // ---------- Menyusun papan ----------
+const snapshot = () => ({ start: game.start, line })
+const remember = () => { past.push(snapshot()); future = [] } // dipanggil sebelum tiap perubahan
+
 function place(fen) {
-  past.push({ start: game.start, line })
+  remember()
   game = { ...game, start: fen }; line = []
   render()
 }
@@ -45,12 +48,15 @@ function drop(from, to) {
   })
 }
 
-function undo() {
-  const was = past.pop()
-  if (!was) return
-  game = { ...game, start: was.start }; line = was.line
+// Ambil satu keadaan dari tumpukan from; keadaan sekarang disimpan di tumpukan sebaliknya
+function travel(from, to) {
+  if (!from.length) return
+  to.push(snapshot())
+  const then = from.pop()
+  game = { ...game, start: then.start }; line = then.line
   render()
 }
+const undo = () => travel(past, future), redo = () => travel(future, past)
 
 function playBest() {
   const best = shown[0]?.pv[0]
@@ -106,6 +112,7 @@ function renderSetup() {
   for (const b of document.querySelectorAll('[data-depth]')) b.ariaPressed = String(+b.dataset.depth === depth)
   for (const b of document.querySelectorAll('[data-time]')) b.ariaPressed = String(+b.dataset.time === seconds)
   $('#undo').disabled = !past.length
+  $('#redo').disabled = !future.length
   $('#fen').value = fen
   $('#fen-note').textContent = ''
 }
@@ -151,6 +158,7 @@ for (const b of document.querySelectorAll('[data-depth]')) b.addEventListener('c
 for (const b of document.querySelectorAll('[data-time]')) b.addEventListener('click', () => { save('time', seconds = +b.dataset.time); render() })
 $('#playBest').addEventListener('click', playBest)
 $('#undo').addEventListener('click', undo)
+$('#redo').addEventListener('click', redo)
 $('#startBoard').addEventListener('click', () => place(START))
 $('#emptyBoard').addEventListener('click', () => place('8/8/8/8/8/8/8/8 w - - 0 1'))
 $('#kingsOnly').addEventListener('click', () => place('4k3/8/8/8/8/8/8/4K3 w - - 0 1'))
@@ -163,7 +171,14 @@ $('#copy').addEventListener('click', async () => {
   $('#fen').select() // kalau papan klip ditolak, teksnya sudah terpilih dan tinggal disalin manual
   try { await navigator.clipboard.writeText(here()); $('#fen-note').textContent = say('copied') } catch { $('#fen-note').textContent = say('copyByHand') }
 })
-addEventListener('keydown', e => { if (e.key === 'Escape' && brush) { brush = ''; render() } })
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' && brush) { brush = ''; render() }
+  // Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z (Cmd di Mac); di kolom FEN pintasan itu tetap milik kolomnya
+  const key = e.key.toLowerCase(), act = key === 'y' || (key === 'z' && e.shiftKey) ? redo : key === 'z' ? undo : null
+  if (!act || !(e.ctrlKey || e.metaKey) || e.altKey || !calculating() || e.target.matches('input') || $('#promotion').open) return
+  e.preventDefault()
+  act()
+})
 
 $('#user').value = saved('user') || ''
 open('partai')

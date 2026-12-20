@@ -81,7 +81,7 @@ async function play(from, to, want) { // want: bidak promosi yang sudah dipilih 
     m = options.find(o => o.promotion === want)
     if (!m) return render()
   }
-  if (calculating()) { past.push({ start: game.start, line }); line = [...line, m]; return render() }
+  if (calculating()) { remember(); line = [...line, m]; return render() }
   if (drill) return answer(m)
   if (!line.length && game.moves[ply]?.lan === m.lan) return go(ply + 1)
   line.push(m)

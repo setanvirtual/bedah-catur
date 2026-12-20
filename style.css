@@ -169,5 +169,5 @@ dialog { border: 0; border-radius: 14px; padding: 12px } dialog::backdrop { back
 dialog button { width: 76px; height: 76px } dialog button:hover { background: var(--tint) } dialog i { height: 100% }
 
 @media (max-width: 900px) { .modes { order: 3; flex: 1 0 100%; margin-top: 4px } main { grid-template-columns: minmax(0, 1fr) } .table { justify-self: center } }
-@media (max-width: 420px) { .rights { grid-template-columns: 1fr 1fr } h1 { font-size: 21px } h1 i { width: 34px; height: 34px } .lang button { padding: 4px 9px } .sheet { padding-inline: 14px } .tabs, #games, .lines, #moves { margin-inline: -14px } .tabs { padding: 0 4px } .tabs button { font-size: 15px } }
+@media (max-width: 420px) { .rights { grid-template-columns: 1fr 1fr } #playBest { flex: 1 0 100% } #undo, #redo { flex: 1 } h1 { font-size: 21px } h1 i { width: 34px; height: 34px } .lang button { padding: 4px 9px } .sheet { padding-inline: 14px } .tabs, #games, .lines, #moves { margin-inline: -14px } .tabs { padding: 0 4px } .tabs button { font-size: 15px } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
