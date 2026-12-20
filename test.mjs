@@ -4,11 +4,21 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import assert from 'node:assert/strict'
 
-for (const f of ['vendor/chess.js', 'vendor/openings.js', 'review.js', 'engine.js']) vm.runInThisContext(readFileSync(new URL(f, import.meta.url), 'utf8'), f)
+const read = f => readFileSync(new URL(f, import.meta.url), 'utf8')
+for (const f of ['vendor/chess.js', 'vendor/openings.js', 'lang.js', 'review.js', 'engine.js']) vm.runInThisContext(read(f), f)
 
 const history = pgn => { const c = new Chess(); c.loadPgn(pgn); return c.history({ verbose: true }) }
 // satu baris per posisi: [nilai terbaik, langkah terbaik, nilai pilihan kedua], dari sisi yang mendapat giliran
 const evals = rows => rows.map(([v, best, alt], i) => ({ lines: [{ v, pv: best ? best.split(' ') : [] }, ...(alt === undefined ? [] : [{ v: alt, pv: [i % 2 ? 'a7a6' : 'a2a3'] }])] }))
+
+// kedua bahasa punya kunci yang sama, dan setiap kunci yang dipakai halaman memang ada
+{
+  const shape = (o, path = '') => Object.entries(o).flatMap(([k, v]) => v && typeof v === 'object' ? shape(v, `${path}${k}.`) : `${path}${k}: ${typeof v}`).sort()
+  assert.deepEqual(shape(TEXT.id), shape(TEXT.en))
+  const used = [...read('index.html').matchAll(/data-(?:t|aria)="([\w.]+)"/g), ...(read('app.js') + read('calculator.js')).matchAll(/\b(?:say|notice|Error)\('(\w+)'/g), ...read('app.js').matchAll(/\['(\w+)', san/g)].map(m => m[1])
+  assert.ok(used.length > 70)
+  for (const key of used) assert.notEqual(key.split('.').reduce((o, k) => o?.[k], TEXT.en), undefined, `lang.js belum punya "${key}"`)
+}
 
 // kurva peluang menang dan akurasi
 assert.equal(accuracy([]), null)
@@ -24,8 +34,11 @@ assert.equal(winChance(MATE - 3), winChance(1000))
   const e = evals([[30, 'e2e4', 25], [-30, 'e7e5', -35], [30, 'g1f3', 25], [20, 'b8c6', 10], [MATE - 1, 'h5e5', 50], [-MATE]])
   const r = judge(moves, e)
   assert.deepEqual(r.map(x => x.label), ['book', 'book', 'book', 'blunder', 'best'])
-  assert.match(explain(moves, e, r, 3), /Putih punya skakmat dalam 1, dimulai dengan ♛xe5#/)
-  assert.match(explain(moves, e, r, 4), /skakmat!/)
+  assert.equal(explain(moves, e, r, 3), '♚e7 is a blunder. Now White has checkmate in 1, starting with ♛xe5#. The best move was ♞c6.')
+  L = TEXT.id
+  assert.equal(explain(moves, e, r, 3), '♚e7 blunder. Sekarang Putih punya skakmat dalam 1, dimulai dengan ♛xe5#. Yang terbaik ♞c6.')
+  assert.equal(explain(moves, e, r, 4), '♛xe5#, skakmat!')
+  L = TEXT.en
   assert.ok(summarize(moves, r, 'w').accuracy > 85 && summarize(moves, r, 'b').accuracy < 60)
   assert.equal(summarize(moves, r, 'b').counts.blunder, 1)
 }
@@ -60,16 +73,37 @@ assert.equal(materialGain(history('1. e4 c5 2. Nf3 Nc6 3. d4 cxd4 4. Nxd4 g6')[7
   const fen = 'r1bqk2r/1p1pppbp/p1n2np1/8/2BNP3/2N1B3/PPP2PPP/R2QK2R w KQkq - 2 8', pv = 'd4c6 b7c6 e4e5 f6g4 d1g4 d7d5 g4f3 d5c4 f3c6 c8d7'.split(' ')
   assert.equal(materialGain(fen, pv), 0)
 }
-assert.deepEqual(forkTargets('r3k3/2N5/8/8/8/8/8/4K3 b - - 0 1', 'c7'), ['benteng', 'raja'])
+assert.deepEqual(forkTargets('r3k3/2N5/8/8/8/8/8/4K3 b - - 0 1', 'c7'), ['r', 'k'])
 assert.deepEqual(forkTargets('r2qk3/2N5/8/8/8/8/8/4K3 b - - 0 1', 'c7'), []) // kudanya sendiri bisa dimakan
 assert.deepEqual([new Chess().fen(), '4k3/8/8/8/8/8/8/R3K3 w - - 0 1'].map(phaseOf), [0, 2])
 
+// posisi susunan sendiri: hak rokade dari letak bidak, FEN yang diketik, dan posisi mustahil yang dicegat sebelum sampai ke mesin
+{
+  const start = new Chess().fen(), rows = rowsOf(start)
+  assert.equal(fenOf(rows, 'w'), start)
+  assert.equal(fenOf(rows, 'b', 'Qk'), start.replace('w KQkq', 'b Kq'))
+  rows[7][7] = ' '
+  assert.equal(fenOf(rows, 'w').split(' ')[2], 'Qkq')
+  assert.equal(readFen(start), start)
+  assert.equal(readFen(' 4k3/8/8/8/8/8/8/4K2R '), '4k3/8/8/8/8/8/8/4K2R w K - 0 1')
+  assert.equal(readFen('4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 9'), '4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1')
+  assert.equal(readFen('4k3/8/8/4P3/8/8/8/4K3 w - d6 0 9'), '4k3/8/8/4P3/8/8/8/4K3 w - - 0 1') // tidak ada pion d5
+  for (const bad of ['', 'halo', '8/8/8', '9/8/8/8/8/8/8/8 w', '4k3/8/8/8/8/8/8/4K3 x', '4k3/8/8/8/8/8/8/4K2<']) assert.equal(readFen(bad), null)
+  assert.equal(faultOf(start), null)
+  assert.deepEqual(faultOf('8/8/8/8/8/8/8/4K3 w - - 0 1'), ['needKing', 'b'])
+  assert.deepEqual(faultOf('4k3/8/8/8/8/8/8/K3K3 w - - 0 1'), ['needKing', 'w'])
+  assert.deepEqual(faultOf('4k3/8/QQQQQQQQ/QQ6/8/8/8/4K3 b - - 0 1'), ['tooMany', 'w'])
+  assert.deepEqual(faultOf('4k2P/8/8/8/8/8/8/4K3 w - - 0 1'), ['pawnRow'])
+  assert.deepEqual(faultOf('4k3/8/8/8/4R3/8/8/4K3 w - - 0 1'), ['wrongTurn', 'b'])
+  assert.equal(faultOf('4k3/8/8/8/4R3/8/8/4K3 b - - 0 1'), null)
+}
+
 // keluaran UCI: nilai, skakmat dua arah, dan batas sementara yang harus diabaikan
 {
-  const e = { lines: [] }, read = s => Engine.prototype.read.call(e, s)
-  read('info depth 12 seldepth 18 multipv 1 score cp -34 nodes 900 nps 1 hashfull 0 tbhits 0 time 2 pv e2e4 e7e5')
-  read('info depth 12 seldepth 18 multipv 2 score mate -3 nodes 900 nps 1 hashfull 0 tbhits 0 time 2 pv d2d4')
-  read('info depth 13 seldepth 18 multipv 1 score cp 99 lowerbound nodes 900 nps 1 hashfull 0 tbhits 0 time 2 pv a2a3')
+  const e = { lines: [] }, feed = s => Engine.prototype.read.call(e, s)
+  feed('info depth 12 seldepth 18 multipv 1 score cp -34 nodes 900 nps 1 hashfull 0 tbhits 0 time 2 pv e2e4 e7e5')
+  feed('info depth 12 seldepth 18 multipv 2 score mate -3 nodes 900 nps 1 hashfull 0 tbhits 0 time 2 pv d2d4')
+  feed('info depth 13 seldepth 18 multipv 1 score cp 99 lowerbound nodes 900 nps 1 hashfull 0 tbhits 0 time 2 pv a2a3')
   assert.deepEqual(e.lines, [{ depth: 12, v: -34, pv: ['e2e4', 'e7e5'] }, { depth: 12, v: -(MATE - 3), pv: ['d2d4'] }])
 }
 

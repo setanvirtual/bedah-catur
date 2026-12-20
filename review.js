@@ -4,13 +4,7 @@
 
 const MATE = 100000
 const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 }
-const PIECE = { p: 'pion', n: 'kuda', b: 'gajah', r: 'benteng', q: 'menteri', k: 'raja' }
-const SIDE = { w: 'Putih', b: 'Hitam' }
-const PHASES = ['Pembukaan', 'Babak tengah', 'Babak akhir']
-const LABELS = {
-  brilliant: 'Brilian', great: 'Hebat', best: 'Terbaik', excellent: 'Sangat bagus', good: 'Bagus',
-  book: 'Teori', inaccuracy: 'Kurang akurat', mistake: 'Kesalahan', miss: 'Peluang terlewat', blunder: 'Blunder',
-}
+const LABELS = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder']
 const BAD = ['inaccuracy', 'mistake', 'miss', 'blunder']
 
 const isMate = v => Math.abs(v) > MATE / 2
@@ -78,7 +72,7 @@ function forkTargets(fen, square) {
   const c = new Chess(fen), me = c.get(square)
   if (exchange(c, square)) return []
   return officers(c, other(me.color), 'nbrqk').filter(p => c.attackers(p.square, me.color).includes(square)
-    && (VALUE[p.type] > VALUE[me.type] || !c.attackers(p.square, p.color).length)).map(p => PIECE[p.type])
+    && (VALUE[p.type] > VALUE[me.type] || !c.attackers(p.square, p.color).length)).map(p => p.type)
 }
 
 // 0 pembukaan, 1 babak tengah, 2 babak akhir: pembagi fase lichess berdasarkan jumlah perwira
@@ -137,52 +131,74 @@ function summarize(moves, judged, color) {
   const mine = judged.filter((_, i) => moves[i].color === color)
   return {
     accuracy: accuracy(mine),
-    phases: PHASES.map((_, p) => accuracy(mine.filter(r => r.phase === p))),
-    counts: Object.fromEntries(Object.keys(LABELS).map(k => [k, mine.filter(r => r.label === k).length])),
+    phases: [0, 1, 2].map(p => accuracy(mine.filter(r => r.phase === p))),
+    counts: Object.fromEntries(LABELS.map(k => [k, mine.filter(r => r.label === k).length])),
   }
 }
 
-// Penjelasan pelatih. Setiap klaim dihitung dari posisi atau dari garis mesin, bukan tebakan.
+// Penjelasan pelatih dalam bahasa yang sedang dipakai. Setiap klaim dihitung dari posisi atau garis mesin, bukan tebakan.
 function explain(moves, evals, judged, i) {
-  const m = moves[i], r = judged[i], san = figurine(m.san), me = SIDE[m.color], foe = SIDE[other(m.color)]
-  if (m.san.endsWith('#')) return `${san}, skakmat!`
-  const before = evals[i].lines, after = evals[i + 1].lines, bad = BAD.includes(r.label)
+  const m = moves[i], r = judged[i], text = L.coach, san = figurine(m.san), me = L.side[m.color], foe = L.side[other(m.color)]
+  if (m.san.endsWith('#')) return text.mated({ san })
+  const before = evals[i].lines, after = evals[i + 1].lines
   const best = firstSan(m.before, before[0]), reply = after[0].pv.length ? firstSan(m.after, after[0]) : ''
   const actual = materialGain(m.before, [m.lan, ...after[0].pv]), ideal = materialGain(m.before, before[0].pv)
-  const fork = (fen, square) => {
-    const t = forkTargets(fen, square)
-    return t.length < 2 ? '' : t[0] === t[1] ? `dua ${t[0]} sekaligus` : `${t[0]} dan ${t[1]} sekaligus`
-  }
-  const out = [{
-    brilliant: `${san} brilian: ${me} mengorbankan materi dan posisinya tetap ${r.got >= 0.7 ? 'menang' : 'aman'}.`,
-    great: `${san} langkah hebat, satu-satunya yang menjaga posisi.${before[1] ? ` Pilihan berikutnya, ${firstSan(m.before, before[1])}, jauh lebih lemah.` : ''}`,
-    best: r.isBest ? `${san} adalah langkah terbaik.` : `${san} sama kuatnya dengan pilihan mesin, ${best}.`,
-    excellent: `${san} sangat bagus, nyaris setara ${best}.`,
-    good: `${san} langkah yang bagus, tetapi ${best} sedikit lebih kuat.`,
-    book: `${san} langkah teori${r.opening ? `: ${r.opening.slice(4)}` : ''}.`,
-    inaccuracy: `${san} kurang akurat.`,
-    mistake: `${san} sebuah kesalahan.`,
-    miss: `${san} melewatkan peluang: ${foe} baru saja salah langkah dan itu tidak dihukum.`,
-    blunder: `${san} blunder.`,
-  }[r.label]]
+  const fork = (fen, square) => { const t = forkTargets(fen, square).map(p => L.piece[p]); return t.length < 2 ? '' : text.both(t[0], t[1]) }
+  const out = [text[r.label === 'best' && !r.isBest ? 'equal' : r.label]({
+    san, best, me, foe, winning: r.got >= 0.7, opening: r.opening.slice(4), alt: before[1] && firstSan(m.before, before[1]),
+  })]
 
-  if (bad) {
-    if (isMate(after[0].v) && after[0].v > 0) out.push(`Sekarang ${foe} punya skakmat dalam ${mateIn(after[0].v)}, dimulai dengan ${reply}.`)
+  if (BAD.includes(r.label)) {
+    if (isMate(after[0].v) && after[0].v > 0) out.push(text.foeMates(foe, mateIn(after[0].v), reply))
     else if (reply) {
-      const c = new Chess(m.after), square = after[0].pv[0].slice(2, 4), free = exchange(c, square), answer = c.move(uci(after[0].pv[0])), forked = fork(answer.after, square)
-      if (r.loss >= 0.1 && actual <= -2 && actual < ideal) out.push(`${reply}${forked ? ` menyerang ${forked} dan` : ''} membuat ${me} kehilangan ${-actual} poin materi.`)
-      else if (answer.captured && free) out.push(`${reply} memakan ${PIECE[answer.captured]} dengan untung.`)
+      const c = new Chess(m.after), square = after[0].pv[0].slice(2, 4), free = exchange(c, square), answer = c.move(uci(after[0].pv[0]))
+      if (r.loss >= 0.1 && actual <= -2 && actual < ideal) out.push(text.loses(reply, fork(answer.after, square), me, -actual))
+      else if (answer.captured && free) out.push(text.takes(reply, L.piece[answer.captured]))
     }
-    if (isMate(before[0].v) && before[0].v > 0) out.push(`${best} memaksa skakmat dalam ${mateIn(before[0].v)}.`)
-    else if (ideal >= 2 && ideal > actual) out.push(`${best} memenangkan ${ideal} poin materi.`)
-    else out.push(`Yang terbaik ${best}.`)
+    if (isMate(before[0].v) && before[0].v > 0) out.push(text.forcesMate(best, mateIn(before[0].v)))
+    else if (ideal >= 2 && ideal > actual) out.push(text.wins(best, ideal))
+    else out.push(text.better(best))
   } else if (r.label !== 'book') {
     const forked = fork(m.after, m.to), recapture = moves[i - 1]?.captured && moves[i - 1].to === m.to
-    if (isMate(after[0].v) && after[0].v < 0) out.push(`Skakmat dalam ${mateIn(after[0].v)} sudah tidak terhindarkan.`)
-    else if (forked) out.push(`Langkah ini menyerang ${forked}.`)
-    else if (r.label === 'brilliant') { if (actual >= 2) out.push(`Ujungnya ${me} justru unggul ${actual} poin materi.`) }
-    else if (m.captured && !recapture && exchange(new Chess(m.before), m.to)) out.push(`${PIECE[m.captured][0].toUpperCase()}${PIECE[m.captured].slice(1)} di ${m.to} dimakan dengan untung.`)
-    else if (m.san.startsWith('O-O')) out.push('Raja aman dan benteng ikut bermain.')
+    if (isMate(after[0].v) && after[0].v < 0) out.push(text.mateComing(mateIn(after[0].v)))
+    else if (forked) out.push(text.forks(forked))
+    else if (r.label === 'brilliant') { if (actual >= 2) out.push(text.ahead(me, actual)) }
+    else if (m.captured && !recapture && exchange(new Chess(m.before), m.to)) out.push(text.captured(L.piece[m.captured], m.to))
+    else if (m.san.startsWith('O-O')) out.push(text.castled)
   }
   return out.join(' ')
+}
+
+// ---------- Posisi susunan sendiri (mode kalkulator) ----------
+const rowsOf = fen => fen.split(' ')[0].split('/').map(r => [...r.replace(/\d/g, n => ' '.repeat(n))])
+
+// Hak rokade dibaca dari letak raja dan benteng, kecuali yang ada di denied
+function fenOf(rows, turn, denied = '') {
+  const rights = [['K', 7, 7], ['Q', 7, 0], ['k', 0, 7], ['q', 0, 0]].filter(([right, r, f]) => !denied.includes(right)
+    && rows[r][4] === (r ? 'K' : 'k') && rows[r][f] === (r ? 'R' : 'r')).map(([right]) => right).join('')
+  return [rows.map(r => r.join('').replace(/ +/g, s => s.length)).join('/'), turn, rights || '-', '-', 0, 1].join(' ')
+}
+
+// FEN yang diketik pengguna; bagian yang tidak ditulis diisi bawaannya. null bila tidak terbaca
+function readFen(text) {
+  const [place, turn = 'w', rights = 'KQkq', ep = '-'] = text.trim().split(/\s+/), rows = rowsOf(place)
+  if (!/^[wb]$/.test(turn) || rows.length !== 8 || rows.some(r => r.length !== 8 || r.some(m => !' PNBRQKpnbrqk'.includes(m)))) return null
+  const fen = fenOf(rows, turn, [...'KQkq'].filter(k => !rights.includes(k)).join(''))
+  // en passant hanya bila pion yang baru maju dua petak itu memang ada
+  const pawn = /^[a-h][36]$/.test(ep) && (turn === 'w' ? ep[1] === '6' && rows[3] : ep[1] === '3' && rows[4])
+  return pawn && pawn['abcdefgh'.indexOf(ep[0])] === (turn === 'w' ? 'p' : 'P') ? fen.replace('- 0 1', `${ep} 0 1`) : fen
+}
+
+// Kenapa posisi ini tidak bisa dihitung: [kunci lang.js, warna], atau null bila sah.
+// Posisi mustahil harus dicegat di sini, karena bisa membuat mesinnya macet
+function faultOf(fen) {
+  const rows = rowsOf(fen), turn = fen.split(' ')[1]
+  for (const color of ['w', 'b']) {
+    const n = type => rows.flat().filter(m => m === (color === 'w' ? type.toUpperCase() : type)).length
+    if (n('k') !== 1) return ['needKing', color]
+    if (n('p') + Math.max(0, n('q') - 1) + Math.max(0, n('r') - 2) + Math.max(0, n('b') - 2) + Math.max(0, n('n') - 2) > 8) return ['tooMany', color]
+  }
+  if ([...rows[0], ...rows[7]].some(m => /p/i.test(m))) return ['pawnRow']
+  const waiting = other(turn)
+  return new Chess([fen.split(' ')[0], waiting, '-', '-', 0, 1].join(' ')).isCheck() ? ['wrongTurn', waiting] : null
 }

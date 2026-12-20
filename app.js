@@ -1,6 +1,11 @@
 'use strict'
 const $ = s => document.querySelector(s)
 const el = (tag, props, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n }
+const saved = key => { try { return localStorage.getItem(key) } catch { return null } }
+const save = (key, value) => { try { localStorage.setItem(key, value) } catch { /* mode privat: cukup tidak diingat */ } }
+
+// Teks dari lang.js dalam bahasa yang sedang dipakai: say('flip'), say('side.w'), say('progress', 3, 80)
+const say = (key, ...args) => { const s = key.split('.').reduce((o, k) => o?.[k], L); return typeof s === 'function' ? s(...args) : s ?? key }
 
 // ---------- Ikon klasifikasi ----------
 const STAR = '<polygon points="0,-7.6 2,-2.6 7.3,-2.3 3.2,1.1 4.6,6.3 0,3.4 -4.6,6.3 -3.2,1.1 -7.3,-2.3 -2,-2.6"'
@@ -13,6 +18,7 @@ const GLYPH = {
 }
 const icon = label => `<svg class="ic ${label}" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="12"/>${GLYPH[label][0] === '<' ? GLYPH[label] : `<text y="5">${GLYPH[label]}</text>`}</svg>`
 const withIcon = (label, node) => { node.insertAdjacentHTML('afterbegin', icon(label)); return node }
+const mark = kind => el('span', { className: `mark ${kind}`, ariaHidden: 'true' }, '➜') // sewarna dengan panahnya di papan
 
 // ---------- Keadaan ----------
 const START = new Chess().fen()
@@ -26,17 +32,19 @@ const SAMPLE = `[White "Paul Morphy"]
 1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5
 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0`
 
-Engine.failed = () => { $('#progress p').textContent = 'Mesin Stockfish gagal dimuat. Coba muat ulang halaman, atau pakai versi terbaru Chrome, Edge, Firefox, atau Safari.' }
+Engine.failed = () => { $('#progress p').textContent = say('engineFailed') }
 const pool = [], live = new Engine(3)
 let game = { moves: [], heads: {}, start: START, evals: [], judged: null }
 let ply = 0, line = [], flipped = false, tab = 'partai' // line: langkah percobaan dari posisi ply
 let shown = [], thinking = 0, drill = null
+let reviewing = null // partai yang sedang diulas; tetap jalan walau pengguna pindah ke mode kalkulator (calculator.js)
+const calculating = () => tab === 'hitung'
 
-const board = Board($('#board'), play)
+const board = Board($('#board'), (from, to) => calculating() ? drop(from, to) : play(from, to))
 const fenAt = p => p ? game.moves[p - 1].after : game.start
 const here = () => line.length ? line.at(-1).after : fenAt(ply)
 const turnOf = fen => fen.split(' ')[1]
-const uciPosition = moves => `fen ${game.start} moves ${moves.map(m => m.lan).join(' ')}` // riwayat ikut, supaya pengulangan posisi terbaca
+const uciPosition = (start, moves) => `fen ${start} moves ${moves.map(m => m.lan).join(' ')}` // riwayat ikut, supaya pengulangan posisi terbaca
 const whiteView = (v, fen) => turnOf(fen) === 'w' ? v : -v
 const evalText = v => {
   if (isMate(v)) return mateIn(v) ? `${v < 0 ? '-' : ''}M${mateIn(v)}` : '#'
@@ -44,14 +52,15 @@ const evalText = v => {
   return (v > 0 ? '+' : '') + t
 }
 const moveNo = m => `${m.before.split(' ')[5]}${m.color === 'w' ? '.' : '...'}`
-const percent = x => x === null ? '–' : x.toLocaleString('id', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+const percent = x => x === null ? '–' : x.toLocaleString(L.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 
 // ---------- Navigasi dan langkah di papan ----------
 function go(p) { if (drill) open('langkah'); line = []; ply = Math.max(0, Math.min(game.moves.length, p)); render() }
 const step = {
-  first: () => go(0), last: () => go(game.moves.length),
-  next: () => { if (!line.length) go(ply + 1) },
-  back: () => { if (line.length) { line.pop(); render() } else go(ply - 1) },
+  first: () => { if (!calculating()) go(0) },
+  last: () => { if (!calculating()) go(game.moves.length) },
+  next: () => { if (calculating()) playBest(); else if (!line.length) go(ply + 1) },
+  back: () => { if (calculating()) undo(); else if (line.length) { line.pop(); render() } else go(ply - 1) },
 }
 
 function open(name) {
@@ -63,14 +72,15 @@ function open(name) {
   render()
 }
 
-async function play(from, to) {
+async function play(from, to, want) { // want: bidak promosi yang sudah dipilih mesin
   const options = new Chess(here()).moves({ square: from, verbose: true }).filter(m => m.to === to)
   let m = options[0]
   if (options.length > 1) { // pion sampai di ujung: tanya bidaknya
-    const want = await askPromotion(m.color)
+    want ??= await askPromotion(m.color)
     m = options.find(o => o.promotion === want)
     if (!m) return render()
   }
+  if (calculating()) { past.push({ start: game.start, line }); line = [...line, m]; return render() }
   if (drill) return answer(m)
   if (!line.length && game.moves[ply]?.lan === m.lan) return go(ply + 1)
   line.push(m)
@@ -79,7 +89,7 @@ async function play(from, to) {
 
 function askPromotion(color) {
   const box = $('#promotion')
-  box.replaceChildren(...['q', 'r', 'b', 'n'].map(p => el('button', { type: 'button', ariaLabel: PIECE[p], onclick: () => box.close(p) }, el('i', { className: color + p }))))
+  box.replaceChildren(...['q', 'r', 'b', 'n'].map(p => el('button', { type: 'button', ariaLabel: L.piece[p], onclick: () => box.close(p) }, el('i', { className: color + p }))))
   box.returnValue = ''
   box.showModal()
   return new Promise(done => box.addEventListener('close', () => done(box.returnValue), { once: true }))
@@ -89,22 +99,22 @@ function askPromotion(color) {
 function render() {
   const fen = here(), last = line.at(-1) || game.moves[ply - 1], r = !line.length && tab !== 'latihan' && game.judged?.[ply - 1]
   const dests = {}
-  for (const m of new Chess(fen).moves({ verbose: true })) (dests[m.from] ??= []).push(m.to)
+  if (!calculating() || !faultOf(fen)) for (const m of new Chess(fen).moves({ verbose: true })) (dests[m.from] ??= []).push(m.to)
   const label = r ? r.label : line.length ? drill?.label : ''
   board.show({
-    fen, flipped, last, dests, label, badge: label && icon(label),
-    arrow: drill?.arrow || (r && BAD.includes(r.label) ? uci(game.evals[ply - 1].lines[0].pv[0]) : null),
+    fen, flipped, last, dests, label, badge: label && icon(label), free: calculating(), paint: calculating() && brush && paint,
   })
-  for (const [id, color] of [['#top', flipped ? 'w' : 'b'], ['#bottom', flipped ? 'b' : 'w']]) {
+  if (calculating()) renderSetup()
+  else for (const [id, color] of [['#top', flipped ? 'w' : 'b'], ['#bottom', flipped ? 'b' : 'w']]) {
     const name = game.heads[color === 'w' ? 'White' : 'Black'], elo = game.heads[color === 'w' ? 'WhiteElo' : 'BlackElo']
-    $(id).textContent = (name && name !== '?' ? name : SIDE[color]) + (+elo ? ` (${elo})` : '')
+    $(id).textContent = (name && name !== '?' ? name : L.side[color]) + (+elo ? ` (${elo})` : '')
   }
   shown = line.length ? [] : game.evals[ply]?.lines || []
   renderLines()
   if (game.judged) {
     const range = $('#graph input')
     range.value = ply
-    range.ariaValueText = ply ? `${moveNo(game.moves[ply - 1])} ${game.moves[ply - 1].san}` : 'Posisi awal'
+    range.ariaValueText = ply ? `${moveNo(game.moves[ply - 1])} ${game.moves[ply - 1].san}` : say('first')
   }
   $('[data-tab=ringkasan]').disabled = !game.moves.length
   $('[data-tab=latihan]').disabled = !game.judged
@@ -118,18 +128,18 @@ function renderCoach(r) {
   if (r) {
     const m = game.moves[ply - 1]
     box.replaceChildren(
-      withIcon(r.label, el('h2', {}, `${moveNo(m)} ${figurine(m.san)} `, el('small', {}, LABELS[r.label]))),
+      withIcon(r.label, el('h2', {}, `${moveNo(m)} ${figurine(m.san)} `, el('small', {}, L.labels[r.label]))),
       el('p', {}, explain(game.moves, game.evals, game.judged, ply - 1)),
     )
     if (!r.isBest && r.label !== 'book') {
       const best = uci(game.evals[ply - 1].lines[0].pv[0])
-      box.append(el('button', { type: 'button', onclick: () => { line = []; ply--; line.push(new Chess(here()).move(best)); render() } }, `Coba ${firstSan(m.before, game.evals[ply - 1].lines[0])}`))
+      box.append(el('button', { type: 'button', onclick: () => { line = []; ply--; line.push(new Chess(here()).move(best)); render() } }, ...(BAD.includes(r.label) ? [mark('missed')] : []), say('tryMove', firstSan(m.before, game.evals[ply - 1].lines[0]))))
     }
   } else if (line.length) {
-    box.replaceChildren(el('h2', {}, 'Variasi percobaan'), el('p', {}, lineText(line[0].before, line.map(m => m.lan))),
-      el('button', { type: 'button', onclick: () => go(ply) }, game.moves.length ? 'Kembali ke partai' : 'Kembali ke posisi awal'))
+    box.replaceChildren(el('h2', {}, say('variation')), el('p', {}, lineText(line[0].before, line.map(m => m.lan))),
+      el('button', { type: 'button', onclick: () => go(ply) }, say(game.moves.length ? 'toGame' : 'toStart')))
   } else if (last) box.replaceChildren(el('h2', {}, `${moveNo(last)} ${figurine(last.san)}`))
-  else box.replaceChildren(el('h2', {}, 'Posisi awal'), el('p', {}, game.moves.length ? 'Tekan › atau tombol panah kanan untuk menelusuri partai.' : 'Gerakkan bidak untuk menganalisis posisi apa pun.'))
+  else box.replaceChildren(el('h2', {}, say('first')), el('p', {}, say(game.moves.length ? 'howToStep' : 'howToExplore')))
 }
 
 // "14. ♞f3 ♞c6 15. ♝b5"
@@ -141,8 +151,21 @@ function lineText(fen, pv) {
   }).join(' ')
 }
 
+// Panah samar: langkah terbaik untuk pihak yang jalan, plus pilihan lain yang hampir sama kuat (lebih samar).
+// Panah biru: yang seharusnya dimainkan, bila langkah barusan salah. Di latihan hanya jawabannya yang boleh tampil
+function drawArrows(lines) {
+  if (drill) return board.arrows(drill.arrow ? [{ ...drill.arrow, kind: 'answer' }] : [])
+  const r = !line.length && game.judged?.[ply - 1]
+  board.arrows([
+    ...(r && BAD.includes(r.label) ? [{ ...uci(game.evals[ply - 1].lines[0].pv[0]), kind: 'missed' }] : []),
+    ...lines.filter(l => l.kind).map(l => ({ ...uci(l.pv[0]), kind: l.kind })),
+  ])
+}
+
 function renderLines() {
-  const fen = here(), c = new Chess(fen), lines = shown.filter(Boolean)
+  if (calculating() && faultOf(here())) return renderBest()
+  const fen = here(), c = new Chess(fen), over = c.isGameOver()
+  const lines = over ? [] : shown.filter(l => l?.pv.length).map((l, i, all) => ({ ...l, kind: !i ? 'best' : winChance(all[0].v) - winChance(l.v) < 0.05 ? 'also' : '' }))
   let v = lines[0]?.v
   if (c.isCheckmate()) v = -MATE; else if (c.isDraw()) v = 0
   if (v !== undefined) {
@@ -151,13 +174,15 @@ function renderLines() {
     bar.firstElementChild.style.height = `${isMate(w) ? (w > 0 ? 100 : 0) : winChance(w) * 100}%`
     bar.lastElementChild.textContent = isMate(w) ? evalText(w).replace('-', '') : (Math.abs(w) / 100).toFixed(Math.abs(w) < 995 ? 1 : 0)
     bar.className = `${flipped ? 'flipped ' : ''}${w >= 0 ? 'white' : 'black'}`
-    bar.ariaLabel = `Evaluasi ${evalText(w)}`
+    bar.ariaLabel = say('evaluation', evalText(w))
   }
-  if (tab !== 'langkah') return
-  $('#lines').replaceChildren(...(c.isGameOver()
-    ? [el('li', {}, c.isCheckmate() ? `Skakmat. ${SIDE[other(c.turn())]} menang.` : 'Partai berakhir remis.')]
-    : lines.filter(l => l.pv.length).map(l => el('li', {}, el('button', { type: 'button', title: `Kedalaman ${l.depth}`, onclick: () => play(l.pv[0].slice(0, 2), l.pv[0].slice(2, 4)) },
-      el('b', { className: whiteView(l.v, fen) >= 0 ? 'white' : 'black' }, evalText(whiteView(l.v, fen))), ' ', lineText(fen, l.pv.slice(0, 10)))))))
+  drawArrows(lines)
+  const ending = !over ? '' : c.isCheckmate() ? say('checkmate', L.side[other(c.turn())]) : say('draw')
+  if (calculating()) renderBest(lines[0], ending)
+  $(`#${tab} .lines`)?.replaceChildren(...(over
+    ? [el('li', {}, ending)]
+    : lines.map(l => el('li', {}, el('button', { type: 'button', title: say('depth', l.depth), onclick: () => play(l.pv[0].slice(0, 2), l.pv[0].slice(2, 4), l.pv[0][4]) },
+      mark(l.kind), el('b', { className: whiteView(l.v, fen) >= 0 ? 'white' : 'black' }, evalText(whiteView(l.v, fen))), ' ', lineText(fen, l.pv.slice(0, 10)))))))
 }
 
 // Analisis langsung posisi yang sedang tampil, makin dalam selama ditunggu
@@ -165,10 +190,10 @@ async function think() {
   const id = ++thinking, fen = here()
   live.stop()
   await live.idle
-  if (id !== thinking || tab !== 'langkah' || new Chess(fen).isGameOver()) return
+  if (id !== thinking || !['langkah', 'hitung'].includes(tab) || (calculating() && faultOf(fen)) || new Chess(fen).isGameOver()) return
   let timer = 0
-  live.search(uciPosition([...game.moves.slice(0, ply), ...line]), 'depth 24', lines => {
-    if (id !== thinking) return
+  live.search(uciPosition(game.start, [...game.moves.slice(0, ply), ...line]), 'depth 24', lines => {
+    if (id !== thinking || lines[0].depth < 10) return // pencarian awal masih berganti-ganti, panahnya akan berkedip
     timer ||= setTimeout(() => { timer = 0; if (id === thinking) { shown = lines; renderLines() } }, 150)
   })
 }
@@ -178,7 +203,7 @@ function renderMoves() {
   game.moves.forEach((m, i) => {
     if (m.color === 'w' || !i) rows.push(el('div', {}, el('span', {}, `${m.before.split(' ')[5]}.`), ...(m.color === 'b' ? [el('span', {}, '…')] : [])))
     const b = el('button', { type: 'button', onclick: () => go(i + 1) }, figurine(m.san)), r = game.judged?.[i]
-    if (r) { b.ariaLabel = `${moveNo(m)} ${m.san}, ${LABELS[r.label]}`; withIcon(r.label, b) }
+    if (r) { b.ariaLabel = `${moveNo(m)} ${m.san}, ${L.labels[r.label]}`; withIcon(r.label, b) }
     rows.at(-1).append(b)
   })
   $('#moves').replaceChildren(...rows)
@@ -194,23 +219,23 @@ function markMove() {
 
 function renderSummary() {
   const { moves, judged, heads } = game, opening = judged.at(-1).opening
-  $('#opening').textContent = opening && `Pembukaan: ${opening.slice(4)} (${opening.slice(0, 3)})`
+  $('#opening').textContent = opening && say('opening', opening.slice(4), opening.slice(0, 3))
   const w = summarize(moves, judged, 'w'), b = summarize(moves, judged, 'b')
   const row = (className, a, name, c) => el('tr', { className }, el('td', {}, a), el('th', { scope: 'row' }, ...name), el('td', {}, c))
   // klik jumlahnya untuk meloncat ke langkah berikutnya dengan klasifikasi itu
   const count = (label, color, n) => !n ? '0' : el('button', {
-    type: 'button', ariaLabel: `${LABELS[label]} ${SIDE[color]}: ${n}, tampilkan`, onclick: () => {
+    type: 'button', ariaLabel: say('showMoves', L.labels[label], L.side[color], n), onclick: () => {
       const hits = judged.flatMap((r, i) => r.label === label && moves[i].color === color ? [i + 1] : [])
       open('langkah')
       go(hits.find(p => p > ply) ?? hits[0])
     },
   }, String(n))
   $('#summary table').replaceChildren(
-    el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, 'Putih'), el('td', {}, heads.Result && heads.Result !== '*' ? heads.Result.replaceAll('1/2', '½') : ''), el('th', { scope: 'col' }, 'Hitam'))),
+    el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, L.side.w), el('td', {}, heads.Result && heads.Result !== '*' ? heads.Result.replaceAll('1/2', '½') : ''), el('th', { scope: 'col' }, L.side.b))),
     el('tbody', {},
-      row('big', percent(w.accuracy), ['Akurasi'], percent(b.accuracy)),
-      ...PHASES.map((name, p) => row('', percent(w.phases[p]), [name], percent(b.phases[p]))),
-      ...Object.keys(LABELS).map(k => { const tr = row('count', count(k, 'w', w.counts[k]), [LABELS[k]], count(k, 'b', b.counts[k])); withIcon(k, tr.children[1]); return tr })),
+      row('big', percent(w.accuracy), [say('accuracy')], percent(b.accuracy)),
+      ...L.phases.map((name, p) => row('', percent(w.phases[p]), [name], percent(b.phases[p]))),
+      ...LABELS.map(k => { const tr = row('count', count(k, 'w', w.counts[k]), [L.labels[k]], count(k, 'b', b.counts[k])); withIcon(k, tr.children[1]); return tr })),
   )
 }
 
@@ -226,13 +251,13 @@ function renderGraph() {
 }
 
 // ---------- Mengulas satu partai ----------
-// Semua worker mengambil posisi dari antrean yang sama. Berhenti bila partai lain sudah dibuka.
+// Semua worker mengambil posisi dari antrean yang sama. Berhenti bila partai lain sudah mulai diulas.
 async function sweep(me, positions, nodes, tick) {
   const queue = positions.values()
   await Promise.all(pool.map(async engine => {
     for (const i of queue) {
-      const lines = await engine.search(uciPosition(me.moves.slice(0, i)), `nodes ${nodes}`)
-      if (me !== game) return
+      const lines = await engine.search(uciPosition(me.start, me.moves.slice(0, i)), `nodes ${nodes}`)
+      if (me !== reviewing) return
       me.evals[i] = { lines }
       tick()
     }
@@ -241,11 +266,12 @@ async function sweep(me, positions, nodes, tick) {
 
 async function startReview(pgn) {
   const c = new Chess()
-  try { c.loadPgn(pgn) } catch { return notice('PGN itu tidak terbaca. Pastikan isinya satu partai catur standar.') }
+  try { c.loadPgn(pgn) } catch { return notice('badPgn') }
   const moves = c.history({ verbose: true }), heads = c.getHeaders(), n = moves.length
-  if (!n) return notice('Belum ada langkah di PGN itu.')
-  const mine = heads.Black?.toLowerCase() === savedUser() ? 'b' : 'w', over = c.isGameOver()
-  const me = game = { moves, heads, start: moves[0].before, evals: [], judged: null, mine }
+  if (!n) return notice('emptyPgn')
+  if (faultOf(moves[0].before)) return notice('badPgn')
+  const mine = heads.Black?.toLowerCase() === saved('user') ? 'b' : 'w', over = c.isGameOver()
+  const me = game = reviewing = { moves, heads, start: moves[0].before, evals: [], judged: null, mine }
   flipped = mine === 'b'; ply = 0; line = []
   $('#summary').hidden = true; $('#progress').hidden = false; $('#graph').hidden = true
   renderMoves(); open('ringkasan')
@@ -253,14 +279,18 @@ async function startReview(pgn) {
   if (over) me.evals[n] = { lines: [{ v: c.isCheckmate() ? -MATE : 0, pv: [] }] }
   const todo = Array.from({ length: n + (over ? 0 : 1) }, (_, i) => i), [text, bar] = $('#progress').children
   let done = 0
-  const tick = () => { text.textContent = `Menganalisis posisi ${Math.min(++done, todo.length)} dari ${todo.length}`; bar.max = todo.length; bar.value = done }
+  const tick = () => { text.textContent = say('progress', Math.min(++done, todo.length), todo.length); bar.max = todo.length; bar.value = done }
   await sweep(me, todo, NODES, tick)
-  if (me !== game) return
+  if (me !== reviewing) return
   // langkah terbaik tidak mungkin menurunkan nilai; kalau turun, pencarian di posisi itu kurang dalam
   const chance = i => winChance(me.evals[i].lines[0].v)
   await sweep(me, todo.filter(i => moves[i]?.lan === me.evals[i].lines[0].pv[0] && chance(i) + chance(i + 1) - 1 >= 0.05), NODES * 5, tick)
-  if (me !== game) return
+  if (me !== reviewing) return
   me.judged = judge(moves, me.evals)
+  if (me === game) showReview()
+}
+
+function showReview() {
   $('#progress').hidden = true; $('#summary').hidden = false
   renderSummary(); renderMoves(); renderGraph(); render()
 }
@@ -290,13 +320,13 @@ function renderDrill() {
   $('#hint').hidden = $('#answer').hidden = i === undefined || !!solved
   $('#following').hidden = i === undefined
   if (i === undefined) {
-    return box.replaceChildren(el('h2', {}, list.length ? 'Selesai' : 'Tidak ada yang perlu diulang'),
-      el('p', {}, list.length ? `Semua ${list.length} posisi ${SIDE[side]} sudah dilewati.` : `${SIDE[side]} tidak membuat langkah yang tergolong salah di partai ini.`))
+    return box.replaceChildren(el('h2', {}, say(list.length ? 'done' : 'clean')),
+      el('p', {}, list.length ? say('allDone', list.length, L.side[side]) : say('noMistakes', L.side[side])))
   }
   const m = game.moves[i], r = game.judged[i]
-  box.replaceChildren(el('h2', {}, `Posisi ${k + 1} dari ${list.length}`),
-    withIcon(r.label, el('p', {}, ` Di partai, ${SIDE[side]} memainkan ${moveNo(m)} ${figurine(m.san)}. Cari langkah yang lebih baik.`)),
-    ...(text ? [el('p', { className: 'verdict' }, text)] : []))
+  box.replaceChildren(el('h2', {}, say('position', k + 1, list.length)),
+    withIcon(r.label, el('p', {}, ' ', say('task', L.side[side], `${moveNo(m)} ${figurine(m.san)}`))),
+    ...(text ? [el('p', { className: 'verdict' }, say(...text))] : []))
 }
 
 async function answer(m) {
@@ -306,39 +336,40 @@ async function answer(m) {
   line = [m]
   let loss = 0
   if (m.lan !== best.pv[0]) {
-    Object.assign(me, { busy: true, label: '', text: `Memeriksa ${san}…` })
+    Object.assign(me, { busy: true, label: '', text: ['checking', san] })
     render()
     const after = new Chess(m.after), v = after.isCheckmate() ? -MATE : after.isDraw() ? 0
-      : (await pool[0].search(uciPosition([...game.moves.slice(0, i), m]), `nodes ${NODES}`))[0].v
+      : (await pool[0].search(uciPosition(game.start, [...game.moves.slice(0, i), m]), `nodes ${NODES}`))[0].v
     if (drill !== me) return
     loss = winChance(best.v) - winChance(-v)
     me.busy = false
   }
-  if (loss < 0.05) Object.assign(me, { solved: true, label: loss < 0.005 ? 'best' : loss < 0.02 ? 'excellent' : 'good', text: m.lan === best.pv[0] ? `Tepat! ${san} pilihan terbaik.` : `Benar, ${san} juga bagus. Pilihan mesin: ${name}.` })
+  if (loss < 0.05) Object.assign(me, { solved: true, label: loss < 0.005 ? 'best' : loss < 0.02 ? 'excellent' : 'good', text: m.lan === best.pv[0] ? ['correct', san] : ['alsoGood', san, name] })
   else {
-    Object.assign(me, { label: loss < 0.1 ? 'inaccuracy' : loss < 0.2 ? 'mistake' : 'blunder', text: `${san} belum tepat. Coba lagi.` })
+    Object.assign(me, { label: loss < 0.1 ? 'inaccuracy' : loss < 0.2 ? 'mistake' : 'blunder', text: ['wrong', san] })
     setTimeout(() => { if (drill === me && line[0] === m) { line = []; me.label = ''; render() } }, 1100)
   }
   render()
 }
 
 // ---------- Mengambil partai ----------
-let months = [], queue = [], finding = 0 // finding: nomor pencarian terakhir, supaya jawaban yang terlambat diabaikan
-const notice = text => { $('#notice').textContent = text }
-const savedUser = () => { try { return localStorage.getItem('user') } catch { return null } }
+let months = [], queue = [], listed = [], said = [''] // listed: PGN yang sudah tampil di daftar; said: pemberitahuan terakhir
+let finding = 0 // nomor pencarian terakhir, supaya jawaban yang terlambat diabaikan
+const notice = (...message) => { said = message; $('#notice').textContent = say(...message) }
+const showGames = pgns => { listed = pgns; $('#games').replaceChildren(...pgns.map(gameRow)) }
 
 async function getJson(url) {
   let r
-  try { r = await fetch(url) } catch { throw Error('chess.com tidak bisa dihubungi. Cek koneksi, atau tempel PGN di bawah.') }
-  if (r.status === 404) throw Error('Username itu tidak ditemukan di chess.com.')
-  if (!r.ok) throw Error(`chess.com sedang menolak permintaan (kode ${r.status}). Coba lagi sebentar.`)
+  try { r = await fetch(url) } catch { throw Error('offline') }
+  if (r.status === 404) throw Error('unknownUser')
+  if (!r.ok) throw Error('refused', { cause: r.status })
   return r.json()
 }
 
 async function more() {
   const id = finding
   $('#older').disabled = true
-  notice('Mengambil partai…')
+  notice('loading')
   try {
     while (queue.length < 30 && months.length) {
       const { games } = await getJson(months.at(-1))
@@ -347,26 +378,26 @@ async function more() {
       queue.push(...games.filter(g => g.rules === 'chess' && g.pgn).reverse().map(g => g.pgn))
     }
     notice('')
-  } catch (e) { if (id !== finding) return; notice(e.message) }
+  } catch (e) { if (id !== finding) return; notice(e.message, e.cause) }
   $('#older').disabled = false
-  $('#games').append(...queue.splice(0, 30).map(gameRow))
+  showGames([...listed, ...queue.splice(0, 30)])
   $('#older').hidden = !queue.length && !months.length
-  if (!$('#games').children.length && !$('#notice').textContent) notice('Belum ada partai di akun itu.')
+  if (!listed.length && !said[0]) notice('noGames')
 }
 
 function gameRow(pgn) {
   const h = Object.fromEntries([...pgn.matchAll(/^\[(\w+) "(.*)"\]/gm)].map(m => [m[1], m[2]]))
-  const me = savedUser(), black = h.Black?.toLowerCase() === me, known = black || h.White?.toLowerCase() === me
+  const me = saved('user'), black = h.Black?.toLowerCase() === me, known = black || h.White?.toLowerCase() === me
   const full = side => `${h[side] || '?'}${+h[side + 'Elo'] ? ` (${h[side + 'Elo']})` : ''}`
-  const result = h.Result === '1/2-1/2' ? 'Remis' : !/^[01]-[01]$/.test(h.Result) ? '' : known ? ((h.Result === '1-0') !== black ? 'Menang' : 'Kalah') : h.Result
+  const result = h.Result === '1/2-1/2' ? 'drawn' : !/^[01]-[01]$/.test(h.Result) ? '' : known ? ((h.Result === '1-0') !== black ? 'won' : 'lost') : h.Result
   const [base, plus] = (h.TimeControl || '').split('+'), days = /^1\/(\d+)$/.exec(base)
-  const pace = days ? `${days[1] / 86400} hari` : +base ? `${+(base / 60).toFixed(1)}${plus ? '+' + plus : ' menit'}` : ''
+  const minutes = +(base / 60).toFixed(1), pace = days ? say('days', days[1] / 86400) : !minutes ? '' : plus ? `${minutes}+${plus}` : say('minutes', minutes)
   const when = new Date(`${(h.UTCDate || h.Date || '').replaceAll('.', '-')}T${h.UTCTime || '00:00:00'}Z`)
   return el('li', {}, el('button', { type: 'button', onclick: () => startReview(pgn) },
     el('i', { className: black ? 'bp' : 'wp' }),
-    el('span', {}, known ? `lawan ${full(black ? 'White' : 'Black')}` : `${full('White')} lawan ${full('Black')}`,
-      el('small', {}, [pace, isNaN(when) ? '' : when.toLocaleDateString('id', { day: 'numeric', month: 'short', year: 'numeric' })].filter(Boolean).join(', '))),
-    el('b', { className: { Menang: 'won', Kalah: 'lost' }[result] || '' }, result)))
+    el('span', {}, known ? say('versus', full(black ? 'White' : 'Black')) : say('versus', full('White'), full('Black')),
+      el('small', {}, [pace, isNaN(when) ? '' : when.toLocaleDateString(L.locale, { day: 'numeric', month: 'short', year: 'numeric' })].filter(Boolean).join(', '))),
+    el('b', { className: result }, say(result))))
 }
 
 function openPgn(text) {
@@ -374,7 +405,7 @@ function openPgn(text) {
   notice('')
   if (games.length === 1) return startReview(games[0])
   finding++; months = []; queue = games
-  $('#games').replaceChildren()
+  showGames([])
   more()
 }
 
@@ -382,16 +413,16 @@ function openPgn(text) {
 $('#find').addEventListener('submit', async e => {
   e.preventDefault()
   const user = $('#user').value.trim().toLowerCase(), id = ++finding
-  try { localStorage.setItem('user', user) } catch { /* mode privat: cukup tidak diingat */ }
-  $('#games').replaceChildren(); $('#older').hidden = true
+  save('user', user)
+  showGames([]); $('#older').hidden = true
   months = []; queue = []
-  notice('Mencari…')
+  notice('searching')
   try {
     const { archives } = await getJson(`https://api.chess.com/pub/player/${encodeURIComponent(user)}/games/archives`)
     if (id !== finding) return
     months = archives
     more()
-  } catch (err) { if (id === finding) notice(err.message) }
+  } catch (e) { if (id === finding) notice(e.message, e.cause) }
 })
 $('#older').addEventListener('click', more)
 $('#paste').addEventListener('submit', e => { e.preventDefault(); openPgn($('#pgn').value) })
@@ -405,7 +436,7 @@ $('#hint').addEventListener('click', () => { board.pick(game.evals[drill.list[dr
 $('#answer').addEventListener('click', () => {
   const i = drill.list[drill.k], [best] = game.evals[i].lines
   line = []
-  Object.assign(drill, { solved: true, arrow: uci(best.pv[0]), text: `Jawabannya ${firstSan(game.moves[i].before, best)}: ${lineText(game.moves[i].before, best.pv.slice(0, 6))}` })
+  Object.assign(drill, { solved: true, arrow: uci(best.pv[0]), text: ['solution', firstSan(game.moves[i].before, best), lineText(game.moves[i].before, best.pv.slice(0, 6))] })
   render()
 })
 for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => step[b.dataset.go]())
@@ -415,7 +446,7 @@ $('#graph input').addEventListener('input', e => go(+e.target.value))
 $('#graph').addEventListener('pointermove', e => {
   const box = $('#graph').getBoundingClientRect(), n = game.moves.length, p = Math.max(0, Math.min(n, Math.round((e.clientX - box.left) / box.width * n))), tip = $('#tip')
   const m = game.moves[p - 1]
-  tip.textContent = `${m ? `${moveNo(m)} ${figurine(m.san)}, ${LABELS[game.judged[p - 1].label]}, ` : ''}${evalText(whiteView(game.evals[p].lines[0].v, fenAt(p)))}`
+  tip.textContent = `${m ? `${moveNo(m)} ${figurine(m.san)}, ${L.labels[game.judged[p - 1].label]}, ` : ''}${evalText(whiteView(game.evals[p].lines[0].v, fenAt(p)))}`
   tip.style.left = `clamp(90px, ${p / n * 100}%, 100% - 90px)`
   tip.hidden = false
 })
@@ -427,5 +458,18 @@ addEventListener('keydown', e => {
   step[act]()
 })
 
-$('#user').value = savedUser() || ''
-open('partai')
+// ---------- Bahasa ----------
+// Teks tetap di index.html memakai data-t (isi) dan data-aria (label); sisanya digambar ulang
+function setLanguage(code) {
+  L = TEXT[code]
+  save('lang', code)
+  document.documentElement.lang = code
+  for (const n of document.querySelectorAll('[data-t]')) n.textContent = say(n.dataset.t)
+  for (const n of document.querySelectorAll('[data-aria]')) n.ariaLabel = say(n.dataset.aria)
+  for (const b of document.querySelectorAll('[data-lang]')) b.ariaPressed = String(b.dataset.lang === code)
+  $('#user').placeholder = say('usernameHint')
+  notice(...said); showGames(listed); renderMoves()
+  if (game.judged) renderSummary()
+  render()
+}
+for (const b of document.querySelectorAll('[data-lang]')) b.addEventListener('click', () => setLanguage(b.dataset.lang))

@@ -1,68 +1,75 @@
 <!doctype html>
-<html lang="id">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bedah Catur</title>
-<meta name="description" content="Ulasan partai catur tanpa batas: akurasi, klasifikasi langkah, penjelasan pelatih, dan latihan kesalahan. Stockfish berjalan di perangkatmu sendiri.">
+<meta name="description" content="Unlimited chess game reviews and a next move calculator, in English or Indonesian: accuracy, move classification, a coach that explains, practice on your mistakes, and the best move for any position you set up. Stockfish runs on your own device.">
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <h1><i class="bn" aria-hidden="true"></i>Bedah Catur</h1>
-  <p>Ulasan partai tanpa batas. Mesinnya berjalan di perangkatmu sendiri.</p>
+  <nav class="modes" data-aria="modes">
+    <a href="#review" data-t="reviewMode">Game review</a>
+    <a href="#next" data-t="nextMode">Next move</a>
+  </nav>
+  <div class="lang" role="group" aria-label="Language / Bahasa">
+    <button type="button" data-lang="en" lang="en">English</button>
+    <button type="button" data-lang="id" lang="id">Indonesia</button>
+  </div>
 </header>
 
 <main>
-  <section class="table" aria-label="Papan">
-    <p class="player" id="top"></p>
+  <section class="table" data-aria="boardArea">
+    <div class="player" id="top"></div>
     <div class="play">
       <div id="bar" role="img"><div></div><span></span></div>
-      <div id="board" class="board" role="group" aria-label="Papan catur. Tombol panah memindahkan petak, Enter memilih."></div>
+      <div id="board" class="board" role="group" data-aria="board"></div>
     </div>
-    <p class="player" id="bottom"></p>
-    <nav class="steps" aria-label="Langkah">
-      <button type="button" data-go="first" aria-label="Posisi awal">«</button>
-      <button type="button" data-go="back" aria-label="Langkah sebelumnya">‹</button>
-      <button type="button" data-go="next" aria-label="Langkah berikutnya">›</button>
-      <button type="button" data-go="last" aria-label="Posisi akhir">»</button>
-      <button type="button" id="flip">Balik papan</button>
+    <div class="player" id="bottom"></div>
+    <nav class="steps" data-aria="stepping">
+      <button type="button" data-go="first" data-aria="first">«</button>
+      <button type="button" data-go="back" data-aria="back">‹</button>
+      <button type="button" data-go="next" data-aria="next">›</button>
+      <button type="button" data-go="last" data-aria="last">»</button>
+      <button type="button" id="flip" data-t="flip">Flip board</button>
     </nav>
     <div id="graph" class="graph" hidden>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path></path></svg>
       <div id="dots"></div>
-      <input type="range" min="0" step="1" aria-label="Grafik evaluasi: geser untuk pindah langkah">
+      <input type="range" min="0" step="1" data-aria="graph">
       <output id="tip" hidden></output>
     </div>
   </section>
 
-  <section class="sheet" aria-label="Lembar ulasan">
-    <nav class="tabs" aria-label="Bagian">
-      <button type="button" data-tab="partai">Partai</button>
-      <button type="button" data-tab="ringkasan">Ringkasan</button>
-      <button type="button" data-tab="langkah">Langkah</button>
-      <button type="button" data-tab="latihan">Latihan</button>
+  <section class="sheet" data-aria="review">
+    <nav class="tabs" data-aria="sections">
+      <button type="button" data-tab="partai" data-t="games">Games</button>
+      <button type="button" data-tab="ringkasan" data-t="summary">Summary</button>
+      <button type="button" data-tab="langkah" data-t="moves">Moves</button>
+      <button type="button" data-tab="latihan" data-t="practice">Practice</button>
     </nav>
 
     <div id="partai" class="page">
       <form id="find">
-        <label for="user">Username chess.com</label>
+        <label for="user" data-t="username">Chess.com username</label>
         <div class="row">
-          <input id="user" name="user" required maxlength="40" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="contoh: hikaru">
-          <button class="primary">Cari partai</button>
+          <input id="user" name="user" required maxlength="40" autocapitalize="off" autocorrect="off" spellcheck="false">
+          <button class="primary" data-t="find">Find games</button>
         </div>
       </form>
       <p id="notice" role="status"></p>
       <ul id="games"></ul>
-      <button type="button" id="older" hidden>Tampilkan partai sebelumnya</button>
+      <button type="button" id="older" data-t="older" hidden>Show older games</button>
       <form id="paste">
-        <label for="pgn">Atau tempel PGN</label>
+        <label for="pgn" data-t="paste">Or paste a PGN</label>
         <textarea id="pgn" name="pgn" rows="4" spellcheck="false" placeholder="1. e4 e5 2. Nf3 Nc6 ..."></textarea>
         <div class="row">
-          <button class="primary">Analisis PGN</button>
-          <label class="file">Buka berkas .pgn<input type="file" id="file" accept=".pgn,.txt"></label>
-          <button type="button" id="sample">Coba partai contoh</button>
+          <button class="primary" data-t="analyze">Analyze PGN</button>
+          <label class="file"><span data-t="openFile">Open a .pgn file</span><input type="file" id="file" accept=".pgn,.txt"></label>
+          <button type="button" id="sample" data-t="sample">Try a sample game</button>
         </div>
       </form>
     </div>
@@ -73,45 +80,83 @@
         <table></table>
         <p id="opening"></p>
         <div class="row">
-          <button type="button" class="primary" id="begin">Mulai ulasan</button>
-          <button type="button" id="train">Latih kesalahan</button>
+          <button type="button" class="primary" id="begin" data-t="begin">Start review</button>
+          <button type="button" id="train" data-t="train">Practice mistakes</button>
         </div>
       </div>
     </div>
 
     <div id="langkah" class="page" hidden>
       <article id="coach" aria-live="polite"></article>
-      <ol id="lines" aria-label="Garis terbaik menurut mesin"></ol>
+      <ol class="lines" data-aria="bestLines"></ol>
       <div id="moves"></div>
     </div>
 
     <div id="latihan" class="page" hidden>
-      <div class="row" id="side" role="group" aria-label="Pihak yang dilatih">
-        <button type="button" data-side="w">Putih</button>
-        <button type="button" data-side="b">Hitam</button>
+      <div class="row" id="side" role="group" data-aria="practiceSide">
+        <button type="button" data-side="w" data-t="side.w">White</button>
+        <button type="button" data-side="b" data-t="side.b">Black</button>
       </div>
       <article id="drill" aria-live="polite"></article>
       <div class="row" id="drill-actions">
-        <button type="button" id="hint">Petunjuk</button>
-        <button type="button" id="answer">Lihat jawaban</button>
-        <button type="button" class="primary" id="following">Berikutnya</button>
+        <button type="button" id="hint" data-t="hint">Hint</button>
+        <button type="button" id="answer" data-t="showAnswer">Show answer</button>
+        <button type="button" class="primary" id="following" data-t="following">Next</button>
       </div>
+    </div>
+
+    <div id="hitung" class="page" hidden>
+      <article id="best" aria-live="polite"></article>
+      <div class="row">
+        <button type="button" class="primary" id="playBest"></button>
+        <button type="button" id="undo" data-t="undo">Undo</button>
+      </div>
+      <ol class="lines" data-aria="bestLines"></ol>
+      <h3 data-t="toMove">Side to move</h3>
+      <div class="row" role="group" data-aria="toMove">
+        <button type="button" data-turn="w" data-t="side.w">White</button>
+        <button type="button" data-turn="b" data-t="side.b">Black</button>
+      </div>
+      <h3 data-t="castling">Castling</h3>
+      <div class="row rights" role="group" data-aria="castling">
+        <button type="button" data-right="K"></button>
+        <button type="button" data-right="Q"></button>
+        <button type="button" data-right="k"></button>
+        <button type="button" data-right="q"></button>
+      </div>
+      <h3 data-t="setUp">Set up the board</h3>
+      <p class="help" data-t="setUpHelp">Drag pieces onto the board, or tap a piece and then tap squares. ✕ erases. A legal move on the board is played as a move.</p>
+      <div class="row">
+        <button type="button" id="startBoard" data-t="first">Starting position</button>
+        <button type="button" id="kingsOnly" data-t="kingsOnly">Kings only</button>
+      </div>
+      <form id="position">
+        <label for="fen" data-t="fen">Position code (FEN)</label>
+        <div class="row">
+          <input id="fen" name="fen" spellcheck="false" autocomplete="off" autocapitalize="off">
+          <button data-t="load">Load</button>
+          <button type="button" id="copy" data-t="copy">Copy</button>
+        </div>
+        <p id="fen-note" role="status"></p>
+      </form>
     </div>
   </section>
 </main>
 
 <footer>
-  <p>Tidak berafiliasi dengan Chess.com. Mesin: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (<a href="vendor/stockfish-LICENSE.txt">GPLv3</a>). Aturan catur: <a href="https://github.com/jhlywa/chess.js">chess.js</a>. Nama pembukaan: <a href="https://github.com/lichess-org/chess-openings">lichess</a>.</p>
+  <p><span data-t="tagline">The engine runs on your own device.</span> <span data-t="credits">Not affiliated with Chess.com. Engine:</span> <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (<a href="vendor/stockfish-LICENSE.txt">GPLv3</a>). <span data-t="rules">Chess rules:</span> <a href="https://github.com/jhlywa/chess.js">chess.js</a>. <span data-t="openingNames">Opening names:</span> <a href="https://github.com/lichess-org/chess-openings">lichess</a>.</p>
 </footer>
 
-<dialog id="promotion" aria-label="Pilih bidak promosi"></dialog>
+<dialog id="promotion" data-aria="promotion"></dialog>
 
 <script src="vendor/chess.js"></script>
 <script src="vendor/openings.js"></script>
 <script src="vendor/stockfish.js"></script>
+<script src="lang.js"></script>
 <script src="review.js"></script>
 <script src="engine.js"></script>
 <script src="board.js"></script>
 <script src="app.js"></script>
+<script src="calculator.js"></script>
 </body>
 </html>
