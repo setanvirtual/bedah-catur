@@ -1,0 +1,146 @@
+@font-face { font-family: Rubik; src: url(vendor/rubik.woff2) format('woff2'); font-weight: 400 800; font-display: swap }
+
+:root {
+  --ground: #241b38; --raised: #372c52; --pale: #f3effc; --dim: #bdb2d6;
+  --sheet: #fff; --ink: #1d1530; --soft: #645a79; --rule: #ddd7ec; --violet: #5a3dd1; --tint: #efebfb;
+  --light: #ebe7f8; --dark: #9488cb;
+  --gap: clamp(10px, 2.4vw, 24px); --bar: 28px;
+  --size: min(100vw - 2 * var(--gap) - var(--bar) - 6px, 100dvh - 296px, 640px);
+}
+.brilliant { --c: #0f9f97 } .great { --c: #3a76cc } .best { --c: #4b9130 } .excellent { --c: #6b9f3d } .good { --c: #8ba35f }
+.book { --c: #94704c } .inaccuracy { --c: #f2bd1d; --k: #1d1530 } .mistake { --c: #f08a35; --k: #1d1530 } .miss { --c: #e2587a } .blunder { --c: #d62f2f }
+
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+html { scrollbar-gutter: stable; background: var(--ground) }
+body { margin: 0; background: var(--ground); color: var(--pale); font: 16px/1.5 Rubik, system-ui, sans-serif; font-variant-numeric: tabular-nums }
+button, input, textarea { font: inherit; color: inherit }
+button { cursor: pointer; border: 0; background: none; border-radius: 8px }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px }
+.sheet :focus-visible, dialog :focus-visible { outline-color: var(--violet) }
+h1, h2, p, ul, ol { margin: 0; padding: 0; list-style: none }
+header, main, footer { max-width: 1240px; margin: auto; padding: 0 var(--gap) }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 18px; padding-block: 10px }
+header p, footer { color: var(--dim); font-size: 14px }
+h1 { display: flex; align-items: center; gap: 4px; font-size: 26px; font-weight: 800; line-height: 1.1 }
+h1 i { width: 40px; height: 40px; margin-left: -8px }
+footer { padding-block: 18px 24px }
+footer a { color: inherit }
+main { display: grid; gap: var(--gap); grid-template-columns: max-content minmax(340px, 1fr); align-items: start }
+
+/* Bidak: sprite 6 x 2 (pion, kuda, gajah, benteng, menteri, raja; putih lalu hitam) */
+i:is(.wp, .wn, .wb, .wr, .wq, .wk, .bp, .bn, .bb, .br, .bq, .bk) { display: block; background: url(pieces.png) 0 0 / 600% 200% }
+i:is(.bp, .bn, .bb, .br, .bq, .bk) { background-position-y: 100% }
+i:is(.wn, .bn) { background-position-x: 20% } i:is(.wb, .bb) { background-position-x: 40% } i:is(.wr, .br) { background-position-x: 60% }
+i:is(.wq, .bq) { background-position-x: 80% } i:is(.wk, .bk) { background-position-x: 100% }
+
+/* ---------- Papan ---------- */
+.player { font-weight: 600; line-height: 34px; padding-left: calc(var(--bar) + 8px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(var(--size) + var(--bar) + 6px) }
+.play { display: flex; gap: 6px }
+#bar { position: relative; width: var(--bar); border-radius: 6px; overflow: hidden; background: #0f0a1c; font-size: 12px; font-weight: 600; text-align: center }
+#bar div { position: absolute; inset: auto 0 0; height: 50%; background: #fff; transition: height .35s }
+#bar.flipped div { inset: 0 0 auto }
+#bar span { position: absolute; inset: auto 0 3px; color: #1d1530 }
+#bar.black span { inset: 3px 0 auto; color: #fff }
+#bar.flipped.white span { inset: 3px 0 auto } #bar.flipped.black span { inset: auto 0 3px }
+.board { position: relative; isolation: isolate; width: var(--size); aspect-ratio: 1; display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); user-select: none; -webkit-user-select: none }
+.board button { position: relative; padding: 0; border-radius: 0; background: var(--sq); cursor: default }
+.board button:focus-visible { outline-color: var(--ink); outline-offset: -4px; z-index: 2 }
+.board .light { --sq: var(--light) } .board .dark { --sq: var(--dark) }
+.board .last { background: color-mix(in srgb, var(--c, #f4cf3c) 58%, var(--sq)) }
+.board .mine { cursor: grab; touch-action: none }
+.board .picked { background: color-mix(in srgb, var(--violet) 45%, var(--sq)) }
+.board .dest { cursor: pointer; background-image: radial-gradient(circle, rgb(29 21 48 / .38) 17%, transparent 18%) }
+.board .dest:has(i) { background-image: radial-gradient(circle, transparent 58%, rgb(29 21 48 / .38) 59% 68%, transparent 69%) }
+.board button i { position: absolute; inset: 0; z-index: 1; pointer-events: none }
+.board button i.drag { z-index: 5 }
+.board button::before, .board button::after { position: absolute; font-size: clamp(10px, calc(var(--size) / 48), 13px); font-weight: 600; line-height: 1; color: #4d4383 }
+.board .dark::before, .board .dark::after { color: #fff }
+.board button::before { content: attr(data-rank); top: 4%; left: 5% }
+.board button::after { content: attr(data-file); bottom: 4%; right: 6% }
+.overlay { position: absolute; inset: 0; z-index: 4; pointer-events: none }
+.overlay > svg { position: absolute; inset: 0; opacity: .82 }
+.overlay > svg path { stroke: #35a02b; stroke-width: .2; fill: none } .overlay > svg polygon { fill: #35a02b }
+.overlay span { position: absolute; width: 5.4%; aspect-ratio: 1; translate: -50% -50% }
+.overlay span .ic { display: block; width: 100%; height: 100% }
+.ic { width: 1.25em; height: 1.25em; vertical-align: -.25em; fill: var(--k, #fff); stroke-linejoin: round; stroke-linecap: round }
+.ic circle { fill: var(--c) } .ic text { font: 800 14px Rubik, sans-serif; text-anchor: middle }
+.ic .line { fill: none; stroke: var(--k, #fff); stroke-width: 2.4 }
+.steps { display: flex; gap: 6px; margin-top: 8px; padding-left: calc(var(--bar) + 6px) }
+.steps button { flex: 1; min-height: 44px; background: var(--raised); font-size: 22px; line-height: 1 }
+.steps #flip { flex: 2; font-size: 15px }
+.steps button:hover { background: #4a3d6b }
+
+/* ---------- Grafik ---------- */
+.graph { position: relative; height: 72px; margin: 10px 0 0 calc(var(--bar) + 6px); background: #0f0a1c; border-radius: 6px }
+.graph svg { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 6px }
+.graph path { fill: #fff }
+.graph::after { content: ''; position: absolute; inset: 50% 0 auto; border-top: 1px solid #9488cb; pointer-events: none }
+#dots { position: absolute; inset: 0 }
+#dots i { position: absolute; z-index: 1; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ground); background: var(--c); translate: -50% -50% }
+.graph input { -webkit-appearance: none; appearance: none; position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; margin: 0; background: none; cursor: pointer }
+.graph input::-webkit-slider-thumb { -webkit-appearance: none; width: 3px; height: 72px; background: var(--violet) }
+.graph input::-moz-range-thumb { width: 3px; height: 72px; border: 0; border-radius: 0; background: var(--violet) }
+#tip { position: absolute; z-index: 3; bottom: calc(100% + 4px); translate: -50%; padding: 2px 10px; border-radius: 6px; background: var(--sheet); color: var(--ink); font-size: 14px; white-space: nowrap; pointer-events: none }
+
+/* ---------- Lembar ulasan ---------- */
+.sheet { background: var(--sheet); color: var(--ink); border-radius: 14px; padding: 0 20px 20px }
+.tabs { display: flex; margin: 0 -20px 16px; padding: 0 12px; border-bottom: 1px solid var(--rule) }
+.tabs button { flex: 1; min-height: 52px; padding: 0 4px; border-radius: 0; font-weight: 600; color: var(--soft); border-bottom: 3px solid transparent }
+.tabs button:hover { color: var(--ink) } .tabs button:disabled { color: #aca4bd; cursor: default }
+.tabs [aria-current] { color: var(--violet); border-color: var(--violet) }
+.row { display: flex; flex-wrap: wrap; gap: 8px }
+.sheet .row > button, .sheet article > button, #older, .file { min-height: 44px; padding: 8px 16px; border-radius: 8px; font-weight: 600; background: var(--tint); color: #42299f }
+.sheet .row > button:hover, .sheet article > button:hover, #older:hover, .file:hover { background: #e0d9f7 }
+.sheet .row > .primary, .sheet .row > [aria-pressed=true] { background: var(--violet); color: #fff }
+.sheet .row > .primary:hover { background: #4629b4 }
+form label { display: block; font-weight: 600; margin-bottom: 6px }
+form + form, #older + form { margin-top: 24px }
+input:not([type]), textarea { width: 100%; min-height: 44px; padding: 8px 12px; border: 2px solid var(--rule); border-radius: 8px; background: #fff }
+.row > input { flex: 1; width: 0 }
+textarea { display: block; resize: vertical; margin-bottom: 8px }
+::placeholder { color: #7b7190 }
+.file { position: relative; margin: 0; cursor: pointer } .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer }
+.file:focus-within { outline: 3px solid var(--violet); outline-offset: 2px }
+#notice { color: var(--soft); min-height: 24px; margin-top: 8px }
+#games { margin-inline: -20px; max-height: 46dvh; overflow-y: auto }
+#games:not(:empty) { border-block: 1px solid var(--rule) }
+#games button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 20px; border-radius: 0; text-align: start; border-top: 1px solid var(--rule) }
+#games li:first-child button { border-top: 0 }
+#games button:hover { background: var(--tint) }
+#games i { flex: none; width: 34px; height: 34px } #games span { flex: 1; min-width: 0; overflow-wrap: anywhere }
+#games small { display: block; color: var(--soft); font-size: 14px }
+.won { color: #35761d } .lost { color: #b92323 }
+#older { width: 100%; margin-top: 12px }
+
+#progress progress { width: 100%; height: 10px; accent-color: var(--violet) }
+table { width: 100%; border-collapse: collapse; margin-bottom: 12px; text-align: center }
+#opening { color: var(--soft); margin-bottom: 16px }
+thead th { font-weight: 700 } th { font-weight: 500 } td { width: 30% }
+tbody tr { border-top: 1px solid var(--rule) } tbody :is(th, td) { padding: 5px 0 }
+.big td { font-size: 34px; font-weight: 800; line-height: 1.2 } .big th { font-size: 18px; font-weight: 700 }
+.count th { text-align: start; white-space: nowrap } .count .ic { margin-right: 8px }
+.count td { padding: 0 } .count td button { min-width: 56px; min-height: 34px; font-weight: 700; color: var(--violet) } .count td button:hover { background: var(--tint) }
+
+#coach, #drill { min-height: 148px; margin-bottom: 14px }
+#drill { margin-top: 14px; min-height: 120px }
+h2 { font-size: 21px; font-weight: 700; line-height: 1.3 } h2 small { font-size: 16px; font-weight: 500; color: var(--soft) } h2 .ic { margin-right: 8px }
+article p { margin-top: 4px; max-width: 60ch } article > button { margin-top: 10px } .verdict { font-weight: 600 }
+#lines { min-height: 118px; border-block: 1px solid var(--rule); margin-inline: -20px; padding: 4px 12px }
+#lines li { padding-inline: 8px } #lines li:has(button) { padding: 0 }
+#lines button { display: block; width: 100%; padding: 6px 8px; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#lines button:hover { background: var(--tint) }
+#lines b { display: inline-block; min-width: 58px; margin-right: 6px; padding: 1px 6px; border-radius: 5px; text-align: center; font-size: 14px; background: var(--ink); color: #fff }
+#lines b.white { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink) }
+#moves { position: relative; max-height: max(220px, 100dvh - 470px); overflow-y: auto; margin: 8px -20px -8px; padding: 0 12px }
+#moves div { display: grid; grid-template-columns: 44px 1fr 1fr; border-bottom: 1px solid var(--rule) }
+#moves span { padding: 7px 8px; color: var(--soft) }
+#moves button { min-height: 38px; padding: 2px 8px; text-align: start; font-weight: 500 } #moves .ic { margin-right: 8px }
+#moves button:hover { background: var(--tint) } #moves [aria-current] { background: var(--violet) !important; color: #fff }
+
+dialog { border: 0; border-radius: 14px; padding: 12px } dialog::backdrop { background: rgb(15 10 28 / .6) }
+dialog button { width: 76px; height: 76px } dialog button:hover { background: var(--tint) } dialog i { height: 100% }
+
+@media (max-width: 900px) { header p { display: none } main { grid-template-columns: minmax(0, 1fr) } .table { justify-self: center } }
+@media (max-width: 420px) { .sheet { padding-inline: 14px } .tabs, #games, #lines, #moves { margin-inline: -14px } .tabs { padding: 0 4px } .tabs button { font-size: 15px } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }

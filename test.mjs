@@ -1,0 +1,76 @@
+// Jalankan: node test.mjs
+// Memeriksa aturan ulasan tanpa menjalankan mesin: evaluasinya ditulis tangan di sini.
+import { readFileSync } from 'node:fs'
+import vm from 'node:vm'
+import assert from 'node:assert/strict'
+
+for (const f of ['vendor/chess.js', 'vendor/openings.js', 'review.js', 'engine.js']) vm.runInThisContext(readFileSync(new URL(f, import.meta.url), 'utf8'), f)
+
+const history = pgn => { const c = new Chess(); c.loadPgn(pgn); return c.history({ verbose: true }) }
+// satu baris per posisi: [nilai terbaik, langkah terbaik, nilai pilihan kedua], dari sisi yang mendapat giliran
+const evals = rows => rows.map(([v, best, alt], i) => ({ lines: [{ v, pv: best ? best.split(' ') : [] }, ...(alt === undefined ? [] : [{ v: alt, pv: [i % 2 ? 'a7a6' : 'a2a3'] }])] }))
+
+// kurva peluang menang dan akurasi
+assert.equal(accuracy([]), null)
+assert.equal(accuracy([{ cost: 0 }, { cost: 0 }]), 100)
+assert.ok(accuracy([{ cost: 0 }, { cost: 0.05 }]) > accuracy([{ cost: 0 }, { cost: 0.4 }]) && accuracy([{ cost: 0.4 }]) === 0)
+assert.equal(winChance(0), 0.5)
+assert.ok(Math.abs(winChance(150) + winChance(-150) - 1) < 1e-9)
+assert.equal(winChance(MATE - 3), winChance(1000))
+
+// teori, blunder yang membuka skakmat, lalu skakmatnya sendiri (tidak dinilai "hebat")
+{
+  const moves = history('1. e4 e5 2. Qh5 Ke7 3. Qxe5#')
+  const e = evals([[30, 'e2e4', 25], [-30, 'e7e5', -35], [30, 'g1f3', 25], [20, 'b8c6', 10], [MATE - 1, 'h5e5', 50], [-MATE]])
+  const r = judge(moves, e)
+  assert.deepEqual(r.map(x => x.label), ['book', 'book', 'book', 'blunder', 'best'])
+  assert.match(explain(moves, e, r, 3), /Putih punya skakmat dalam 1, dimulai dengan ♛xe5#/)
+  assert.match(explain(moves, e, r, 4), /skakmat!/)
+  assert.ok(summarize(moves, r, 'w').accuracy > 85 && summarize(moves, r, 'b').accuracy < 60)
+  assert.equal(summarize(moves, r, 'b').counts.blunder, 1)
+}
+
+// korban menteri Morphy dikenali sebagai korban; tukar perwira biasa tidak
+{
+  const moves = history('1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8#')
+  assert.equal(sacrificed(moves[30]), 9)
+  assert.ok(sacrificed(moves[7]) < 1 && sacrificed(moves[8]) < 1)
+  // kuda boleh "dimakan", tetapi pemakannya terpaku: menteri lawan langsung hilang, jadi bukan korban
+  const c = new Chess('2kr1bnr/pppq1ppp/2n1b3/1B2p3/4P3/3P1N2/PPP3PP/RNBQK2R w KQ - 0 8')
+  assert.ok(sacrificed(c.move('Nxe5')) < 1)
+  // Levitsky-Marshall 1912: 17.Qe2 hanya rugi satu pion lewat tukar biasa; 23...Qg3 menyerahkan menteri
+  const marshall = history('1. d4 e6 2. e4 d5 3. Nc3 c5 4. Nf3 Nc6 5. exd5 exd5 6. Be2 Nf6 7. O-O Be7 8. Bg5 O-O 9. dxc5 Be6 10. Nd4 Bxc5 11. Nxe6 fxe6 12. Bg4 Qd6 13. Bh3 Rae8 14. Qd2 Bb4 15. Bxf6 Rxf6 16. Rad1 Qc5 17. Qe2 Bxc3 18. bxc3 Qxc3 19. Rxd5 Nd4 20. Qh5 Ref8 21. Re5 Rh6 22. Qg5 Rxh3 23. Rc5 Qg3')
+  assert.ok(sacrificed(marshall[32]) < 1)
+  assert.equal(sacrificed(marshall[45]), 9)
+}
+
+// peluang terlewat: lawan blunder, kita gagal menghukum tetapi posisi tidak rusak; kalau rusak, tetap blunder
+{
+  const quiet = history('1. h4 h5 2. a3')[2], prev = { loss: 0.3, best: 0.5 }, rival = { pv: ['a2a4'] }
+  assert.equal(labelOf(quiet, { best: 0.9, got: 0.55, loss: 0.35, isBest: false, alt: 0.9, rival }, prev), 'miss')
+  assert.equal(labelOf(quiet, { best: 0.9, got: 0.2, loss: 0.7, isBest: false, alt: 0.9, rival }, prev), 'blunder')
+  assert.deepEqual([0.01, 0.03, 0.07, 0.15, 0.25].map(loss => labelOf(quiet, { best: 0.6, got: 0.6 - loss, loss, isBest: false, alt: 0.6, rival })), ['excellent', 'good', 'inaccuracy', 'mistake', 'blunder'])
+}
+
+// materi sepanjang garis, garpu, fase
+assert.equal(materialGain(history('1. e4 e5 2. Nf3 Nc6')[3].after, ['f3e5', 'c6e5', 'd2d4', 'e5c6']), -2)
+assert.equal(materialGain(history('1. e4 c5 2. Nf3 Nc6 3. d4 cxd4 4. Nxd4 g6')[7].after, ['d4c6']), 0) // garis terpotong sebelum bxc6
+{
+  // kuda g4 dimakan, tetapi ...d5 membuka gajah c8 dan merebutnya kembali: bukan kehilangan 3 poin
+  const fen = 'r1bqk2r/1p1pppbp/p1n2np1/8/2BNP3/2N1B3/PPP2PPP/R2QK2R w KQkq - 2 8', pv = 'd4c6 b7c6 e4e5 f6g4 d1g4 d7d5 g4f3 d5c4 f3c6 c8d7'.split(' ')
+  assert.equal(materialGain(fen, pv), 0)
+}
+assert.deepEqual(forkTargets('r3k3/2N5/8/8/8/8/8/4K3 b - - 0 1', 'c7'), ['benteng', 'raja'])
+assert.deepEqual(forkTargets('r2qk3/2N5/8/8/8/8/8/4K3 b - - 0 1', 'c7'), []) // kudanya sendiri bisa dimakan
+assert.deepEqual([new Chess().fen(), '4k3/8/8/8/8/8/8/R3K3 w - - 0 1'].map(phaseOf), [0, 2])
+
+// keluaran UCI: nilai, skakmat dua arah, dan batas sementara yang harus diabaikan
+{
+  const e = { lines: [] }, read = s => Engine.prototype.read.call(e, s)
+  read('info depth 12 seldepth 18 multipv 1 score cp -34 nodes 900 nps 1 hashfull 0 tbhits 0 time 2 pv e2e4 e7e5')
+  read('info depth 12 seldepth 18 multipv 2 score mate -3 nodes 900 nps 1 hashfull 0 tbhits 0 time 2 pv d2d4')
+  read('info depth 13 seldepth 18 multipv 1 score cp 99 lowerbound nodes 900 nps 1 hashfull 0 tbhits 0 time 2 pv a2a3')
+  assert.deepEqual(e.lines, [{ depth: 12, v: -34, pv: ['e2e4', 'e7e5'] }, { depth: 12, v: -(MATE - 3), pv: ['d2d4'] }])
+}
+
+console.log('semua pemeriksaan lulus')

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bedah Catur</title>
+<meta name="description" content="Ulasan partai catur tanpa batas: akurasi, klasifikasi langkah, penjelasan pelatih, dan latihan kesalahan. Stockfish berjalan di perangkatmu sendiri.">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1><i class="bn" aria-hidden="true"></i>Bedah Catur</h1>
+  <p>Ulasan partai tanpa batas. Mesinnya berjalan di perangkatmu sendiri.</p>
+</header>
+
+<main>
+  <section class="table" aria-label="Papan">
+    <p class="player" id="top"></p>
+    <div class="play">
+      <div id="bar" role="img"><div></div><span></span></div>
+      <div id="board" class="board" role="group" aria-label="Papan catur. Tombol panah memindahkan petak, Enter memilih."></div>
+    </div>
+    <p class="player" id="bottom"></p>
+    <nav class="steps" aria-label="Langkah">
+      <button type="button" data-go="first" aria-label="Posisi awal">«</button>
+      <button type="button" data-go="back" aria-label="Langkah sebelumnya">‹</button>
+      <button type="button" data-go="next" aria-label="Langkah berikutnya">›</button>
+      <button type="button" data-go="last" aria-label="Posisi akhir">»</button>
+      <button type="button" id="flip">Balik papan</button>
+    </nav>
+    <div id="graph" class="graph" hidden>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path></path></svg>
+      <div id="dots"></div>
+      <input type="range" min="0" step="1" aria-label="Grafik evaluasi: geser untuk pindah langkah">
+      <output id="tip" hidden></output>
+    </div>
+  </section>
+
+  <section class="sheet" aria-label="Lembar ulasan">
+    <nav class="tabs" aria-label="Bagian">
+      <button type="button" data-tab="partai">Partai</button>
+      <button type="button" data-tab="ringkasan">Ringkasan</button>
+      <button type="button" data-tab="langkah">Langkah</button>
+      <button type="button" data-tab="latihan">Latihan</button>
+    </nav>
+
+    <div id="partai" class="page">
+      <form id="find">
+        <label for="user">Username chess.com</label>
+        <div class="row">
+          <input id="user" name="user" required maxlength="40" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="contoh: hikaru">
+          <button class="primary">Cari partai</button>
+        </div>
+      </form>
+      <p id="notice" role="status"></p>
+      <ul id="games"></ul>
+      <button type="button" id="older" hidden>Tampilkan partai sebelumnya</button>
+      <form id="paste">
+        <label for="pgn">Atau tempel PGN</label>
+        <textarea id="pgn" name="pgn" rows="4" spellcheck="false" placeholder="1. e4 e5 2. Nf3 Nc6 ..."></textarea>
+        <div class="row">
+          <button class="primary">Analisis PGN</button>
+          <label class="file">Buka berkas .pgn<input type="file" id="file" accept=".pgn,.txt"></label>
+          <button type="button" id="sample">Coba partai contoh</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="ringkasan" class="page" hidden>
+      <div id="progress" role="status"><p></p><progress></progress></div>
+      <div id="summary" hidden>
+        <table></table>
+        <p id="opening"></p>
+        <div class="row">
+          <button type="button" class="primary" id="begin">Mulai ulasan</button>
+          <button type="button" id="train">Latih kesalahan</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="langkah" class="page" hidden>
+      <article id="coach" aria-live="polite"></article>
+      <ol id="lines" aria-label="Garis terbaik menurut mesin"></ol>
+      <div id="moves"></div>
+    </div>
+
+    <div id="latihan" class="page" hidden>
+      <div class="row" id="side" role="group" aria-label="Pihak yang dilatih">
+        <button type="button" data-side="w">Putih</button>
+        <button type="button" data-side="b">Hitam</button>
+      </div>
+      <article id="drill" aria-live="polite"></article>
+      <div class="row" id="drill-actions">
+        <button type="button" id="hint">Petunjuk</button>
+        <button type="button" id="answer">Lihat jawaban</button>
+        <button type="button" class="primary" id="following">Berikutnya</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>Tidak berafiliasi dengan Chess.com. Mesin: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (<a href="vendor/stockfish-LICENSE.txt">GPLv3</a>). Aturan catur: <a href="https://github.com/jhlywa/chess.js">chess.js</a>. Nama pembukaan: <a href="https://github.com/lichess-org/chess-openings">lichess</a>.</p>
+</footer>
+
+<dialog id="promotion" aria-label="Pilih bidak promosi"></dialog>
+
+<script src="vendor/chess.js"></script>
+<script src="vendor/openings.js"></script>
+<script src="vendor/stockfish.js"></script>
+<script src="review.js"></script>
+<script src="engine.js"></script>
+<script src="board.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
