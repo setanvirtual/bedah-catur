@@ -63,6 +63,49 @@ function playBest() {
   if (best) play(best.slice(0, 2), best.slice(2, 4), best[4])
 }
 
+// ---------- Menyusun dari gambar (vision.js) ----------
+// Gambar dibaca di perangkat ini dan tidak dikirim ke mana pun
+let picture = null // { squares, black }: isi papan di gambar, dan apakah Hitam ada di bawah
+let pictureSays = ['']
+
+function tellPicture(...message) {
+  pictureSays = message
+  $('#reading').hidden = !message[0]
+  $('#reading canvas').hidden = $('#turnAround').hidden = message[0] !== 'pictureRead'
+  $('#reading p').textContent = message.length > 1 ? `${say(message[0])} ${say('unsure', message[1])}` : say(message[0])
+}
+
+// Susun papan dari hasil baca. Pihak di bawah gambar dianggap yang mendapat giliran, karena biasanya itu pemilik gambarnya
+function usePicture() {
+  const { squares, black } = picture, men = squares.map(s => s.man), names = squares.map((_, i) => 'abcdefgh'[i % 8] + (8 - (i >> 3)))
+  if (black) { men.reverse(); names.reverse() }
+  const doubt = squares.flatMap((s, i) => s.sure < 0.85 ? [names[i]] : []).slice(0, 8).join(', ')
+  flipped = black
+  place(fenOf(Array.from({ length: 8 }, (_, r) => men.slice(r * 8, r * 8 + 8)), black ? 'b' : 'w'))
+  doubt ? tellPicture('pictureRead', doubt) : tellPicture('pictureRead')
+}
+
+async function readPicture(blob) {
+  if (!calculating()) { location.hash = '#next'; route() }
+  tellPicture('readingPicture')
+  let image
+  try { image = await createImageBitmap(blob) } catch { return tellPicture('badPicture') }
+  const k = Math.min(1, 1600 / Math.max(image.width, image.height)), W = Math.round(image.width * k), H = Math.round(image.height * k)
+  const canvas = el('canvas', { width: W, height: H }), pen = canvas.getContext('2d', { willReadFrequently: true })
+  pen.fillStyle = '#fff'; pen.fillRect(0, 0, W, H)
+  pen.drawImage(image, 0, 0, W, H)
+  const { data } = pen.getImageData(0, 0, W, H), gray = new Float64Array(W * H)
+  for (let i = 0; i < gray.length; i++) gray[i] = data[i * 4] * 0.299 + data[i * 4 + 1] * 0.587 + data[i * 4 + 2] * 0.114
+  await new Promise(r => setTimeout(r, 30)) // tulisan "membaca" sempat tampil sebelum hitungan beratnya
+  const box = findBoard(gray, W, H)
+  if (!box) return tellPicture('noBoard')
+  const squares = readSquares(gray, W, H, box), small = $('#reading canvas'), brush = small.getContext('2d')
+  picture = { squares, black: blackBelow(squares) }
+  brush.imageSmoothingQuality = 'high'
+  brush.drawImage(canvas, box.x, box.y, box.size, box.size, 0, 0, small.width, small.height)
+  usePicture()
+}
+
 // ---------- Deretan bidak di atas dan bawah papan ----------
 function makeTray(color) {
   const tray = el('div', { className: 'tray' })
@@ -115,6 +158,7 @@ function renderSetup() {
   $('#redo').disabled = !future.length
   $('#fen').value = fen
   $('#fen-note').textContent = ''
+  tellPicture(...pictureSays)
 }
 
 function renderBest(best, ending) {
@@ -191,6 +235,19 @@ $('#redo').addEventListener('click', redo)
 $('#startBoard').addEventListener('click', () => place(START))
 $('#emptyBoard').addEventListener('click', () => place('8/8/8/8/8/8/8/8 w - - 0 1'))
 $('#kingsOnly').addEventListener('click', () => place('4k3/8/8/8/8/8/8/4K3 w - - 0 1'))
+const firstPicture = files => [...files].find(f => f.type.startsWith('image/'))
+$('#picture').addEventListener('change', e => { const [f] = e.target.files; if (f) readPicture(f); e.target.value = '' })
+$('#pastePicture').addEventListener('click', async () => {
+  let items
+  try { items = await navigator.clipboard.read() } catch { return tellPicture('pasteByKey') }
+  for (const item of items) { const type = item.types.find(t => t.startsWith('image/')); if (type) return readPicture(await item.getType(type)) }
+  tellPicture('noPicture')
+})
+$('#turnAround').addEventListener('click', () => { picture.black = !picture.black; usePicture() })
+$('#closePicture').addEventListener('click', () => tellPicture(''))
+addEventListener('paste', e => { const f = firstPicture(e.clipboardData.files); if (f) { e.preventDefault(); readPicture(f) } })
+addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() })
+addEventListener('drop', e => { const f = firstPicture(e.dataTransfer.files); if (f) { e.preventDefault(); readPicture(f) } })
 $('#position').addEventListener('submit', e => {
   e.preventDefault()
   const fen = readFen($('#fen').value)

@@ -88,6 +88,8 @@ i:is(.wq, .bq) { background-position-x: 80% } i:is(.wk, .bk) { background-positi
 .steps button { flex: 1; min-height: 44px; background: var(--raised); font-size: 22px; line-height: 1 }
 .steps #flip { flex: 2; font-size: 15px }
 .steps button:hover { background: #4a3d6b }
+.steps .file { flex: 1; display: grid; place-items: center; min-height: 44px; padding: 0; background: var(--raised); color: inherit; font-weight: 400; font-size: 15px } .steps .file:hover { background: #4a3d6b } .steps .file:focus-within { outline-color: #fff }
+#reading { display: flex; gap: 14px; margin: 18px 0 0; padding: 12px; border-radius: 10px; background: var(--tint) } #reading canvas { flex: none; width: 112px; height: 112px; border-radius: 4px } #reading p { font-size: 15px } #reading .row { margin-top: 8px } #reading .row button { background: #fff }
 .setup { margin-top: 6px } .setup button { font-size: 15px; white-space: nowrap } [data-mode=review] .setup { display: none }
 
 /* ---------- Grafik ---------- */

@@ -5,7 +5,7 @@ import vm from 'node:vm'
 import assert from 'node:assert/strict'
 
 const read = f => readFileSync(new URL(f, import.meta.url), 'utf8')
-for (const f of ['vendor/chess.js', 'vendor/openings.js', 'lang.js', 'review.js', 'engine.js']) vm.runInThisContext(read(f), f)
+for (const f of ['vendor/chess.js', 'vendor/openings.js', 'lang.js', 'review.js', 'engine.js', 'vision-weights.js', 'vision.js']) vm.runInThisContext(read(f), f)
 
 const history = pgn => { const c = new Chess(); c.loadPgn(pgn); return c.history({ verbose: true }) }
 // satu baris per posisi: [nilai terbaik, langkah terbaik, nilai pilihan kedua], dari sisi yang mendapat giliran
@@ -15,7 +15,7 @@ const evals = rows => rows.map(([v, best, alt], i) => ({ lines: [{ v, pv: best ?
 {
   const shape = (o, path = '') => Object.entries(o).flatMap(([k, v]) => v && typeof v === 'object' ? shape(v, `${path}${k}.`) : `${path}${k}: ${typeof v}`).sort()
   assert.deepEqual(shape(TEXT.id), shape(TEXT.en))
-  const used = [...read('index.html').matchAll(/data-(?:t|aria)="([\w.]+)"/g), ...(read('app.js') + read('calculator.js')).matchAll(/\b(?:say|notice|Error)\('(\w+)'/g), ...read('app.js').matchAll(/\['(\w+)', san/g)].map(m => m[1])
+  const used = [...read('index.html').matchAll(/data-(?:t|aria)="([\w.]+)"/g), ...(read('app.js') + read('calculator.js')).matchAll(/\b(?:say|notice|Error|tellPicture)\('(\w+)'/g), ...read('app.js').matchAll(/\['(\w+)', san/g)].map(m => m[1])
   assert.ok(used.length > 70)
   for (const key of used) assert.notEqual(key.split('.').reduce((o, k) => o?.[k], TEXT.en), undefined, `lang.js belum punya "${key}"`)
 }
@@ -133,6 +133,32 @@ assert.deepEqual([new Chess().fen(), '4k3/8/8/8/8/8/8/R3K3 w - - 0 1'].map(phase
   assert.deepEqual(faultOf('4k2P/8/8/8/8/8/8/4K3 w - - 0 1'), ['pawnRow'])
   assert.deepEqual(faultOf('4k3/8/8/8/4R3/8/8/4K3 w - - 0 1'), ['wrongTurn', 'b'])
   assert.equal(faultOf('4k3/8/8/8/4R3/8/8/4K3 b - - 0 1'), null)
+}
+
+// membaca gambar: papan 360 piksel ditemukan di antara garis dan bidang lain, juga saat sebagian titik temunya tertutup
+{
+  const W = 700, H = 500, draw = (board, seed = 7) => {
+    const gray = new Float64Array(W * H)
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const f = Math.floor((x - 130) / 45), r = Math.floor((y - 70) / 45)
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      gray[y * W + x] = (board && f >= 0 && f < 8 && r >= 0 && r < 8 ? ((f + r) % 2 ? 130 : 225) : x > 560 ? 240 : 40) + (y % 60 === 0 && x > 560 ? -120 : 0) + seed / 2147483648 * 12
+    }
+    return gray
+  }
+  const gray = draw(true)
+  for (let y = 200; y < 240; y++) for (let x = 140; x < 480; x++) gray[y * W + x] = 60 // pita gelap menutupi satu baris titik temu
+  const box = findBoard(gray, W, H)
+  assert.ok(Math.abs(box.x - 130) < 1.5 && Math.abs(box.y - 70) < 1.5 && Math.abs(box.size - 360) < 2, JSON.stringify(box))
+  assert.equal(findBoard(draw(false), W, H), null)
+  assert.ok(readSquares(draw(true), W, H, box).every(s => s.man === ' ' && s.sure > 0.9))
+  // aturan catur membetulkan bacaan: dari dua "raja" yang lebih yakin dipakai, dan pion tidak ada di baris ujung
+  const odds = (...pairs) => { const p = new Float32Array(13); for (const [man, v] of pairs) p[MEN.indexOf(man)] = v; return p }
+  const squares = Array.from({ length: 64 }, () => odds([' ', 1]))
+  squares[60] = odds(['K', 0.9], ['Q', 0.1]); squares[59] = odds(['K', 0.6], ['Q', 0.4]); squares[3] = odds(['p', 0.6], ['b', 0.3])
+  const read = decide(squares)
+  assert.deepEqual([60, 59, 3].map(i => read[i].man), ['K', 'Q', 'b'])
+  assert.equal(blackBelow(Array.from({ length: 64 }, (_, i) => ({ man: i < 16 ? 'P' : i > 47 ? 'p' : ' ' }))), true)
 }
 
 // keluaran UCI: nilai, skakmat dua arah, dan batas sementara yang harus diabaikan

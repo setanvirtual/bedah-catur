@@ -41,6 +41,10 @@
       <button type="button" id="emptyBoard" data-t="emptyBoard">Empty board</button>
       <button type="button" id="kingsOnly" data-t="kingsOnly">Kings only</button>
     </div>
+    <div class="steps setup" role="group" data-aria="fromPicture">
+      <label class="file"><span data-t="uploadPicture">Upload a picture</span><input type="file" id="picture" accept="image/*"></label>
+      <button type="button" id="pastePicture" data-t="pastePicture" title="Ctrl+V">Paste a picture</button>
+    </div>
     <div id="graph" class="graph" hidden>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path></path></svg>
       <div id="dots"></div>
@@ -122,6 +126,16 @@
     </div>
 
     <div id="hitung" class="page" hidden>
+      <div id="reading" hidden>
+        <canvas width="132" height="132" data-aria="yourPicture" role="img"></canvas>
+        <div>
+          <p role="status"></p>
+          <div class="row">
+            <button type="button" id="turnAround" data-t="turnAround">Turn the position around</button>
+            <button type="button" id="closePicture" data-t="close">Close</button>
+          </div>
+        </div>
+      </div>
       <article id="best" aria-live="polite"></article>
       <p class="idea" aria-live="polite"></p>
       <div class="row">
@@ -201,6 +215,8 @@
 <script src="review.js"></script>
 <script src="engine.js"></script>
 <script src="board.js"></script>
+<script src="vision-weights.js"></script>
+<script src="vision.js"></script>
 <script src="app.js"></script>
 <script src="calculator.js"></script>
 </body>
