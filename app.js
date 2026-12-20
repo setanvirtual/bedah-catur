@@ -39,6 +39,7 @@ let ply = 0, line = [], flipped = false, tab = 'partai' // line: langkah percoba
 let shown = [], thinking = 0, drill = null
 let reviewing = null // partai yang sedang diulas; tetap jalan walau pengguna pindah ke mode kalkulator (calculator.js)
 const calculating = () => tab === 'hitung'
+const hints = () => calculating() || $('#showBest').checked // tampilkan langkah terbaik: panah dan garis mesin
 
 const board = Board($('#board'), (from, to) => calculating() ? drop(from, to) : play(from, to))
 const fenAt = p => p ? game.moves[p - 1].after : game.start
@@ -118,6 +119,7 @@ function render() {
   }
   $('[data-tab=ringkasan]').disabled = !game.moves.length
   $('[data-tab=latihan]').disabled = !game.judged
+  $('#langkah .lines').hidden = !$('#showBest').checked
   if (tab === 'langkah') { renderCoach(r); markMove() }
   if (tab === 'latihan') renderDrill()
   think()
@@ -133,7 +135,7 @@ function renderCoach(r) {
     )
     if (!r.isBest && r.label !== 'book') {
       const best = uci(game.evals[ply - 1].lines[0].pv[0])
-      box.append(el('button', { type: 'button', onclick: () => { line = []; ply--; line.push(new Chess(here()).move(best)); render() } }, ...(BAD.includes(r.label) ? [mark('missed')] : []), say('tryMove', firstSan(m.before, game.evals[ply - 1].lines[0]))))
+      box.append(el('button', { type: 'button', onclick: () => { line = []; ply--; line.push(new Chess(here()).move(best)); render() } }, ...(BAD.includes(r.label) && hints() ? [mark('missed')] : []), say('tryMove', firstSan(m.before, game.evals[ply - 1].lines[0]))))
     }
   } else if (line.length) {
     box.replaceChildren(el('h2', {}, say('variation')), el('p', {}, lineText(line[0].before, line.map(m => m.lan))),
@@ -155,6 +157,7 @@ function lineText(fen, pv) {
 // Panah biru: yang seharusnya dimainkan, bila langkah barusan salah. Di latihan hanya jawabannya yang boleh tampil
 function drawArrows(lines) {
   if (drill) return board.arrows(drill.arrow ? [{ ...drill.arrow, kind: 'answer' }] : [])
+  if (!hints()) return board.arrows([])
   const r = !line.length && game.judged?.[ply - 1]
   board.arrows([
     ...(r && BAD.includes(r.label) ? [{ ...uci(game.evals[ply - 1].lines[0].pv[0]), kind: 'missed' }] : []),
@@ -431,6 +434,8 @@ $('#sample').addEventListener('click', () => startReview(SAMPLE))
 $('#begin').addEventListener('click', () => { open('langkah'); go(1) })
 $('#train').addEventListener('click', () => startDrill())
 $('#flip').addEventListener('click', () => { flipped = !flipped; render() })
+$('#showBest').checked = saved('best') !== 'off'
+$('#showBest').addEventListener('change', e => { save('best', e.target.checked ? 'on' : 'off'); render() })
 $('#following').addEventListener('click', followingDrill)
 $('#hint').addEventListener('click', () => { board.pick(game.evals[drill.list[drill.k]].lines[0].pv[0].slice(0, 2)) })
 $('#answer').addEventListener('click', () => {
@@ -453,7 +458,7 @@ $('#graph').addEventListener('pointermove', e => {
 $('#graph').addEventListener('pointerleave', () => { $('#tip').hidden = true })
 addEventListener('keydown', e => {
   const act = { ArrowLeft: 'back', ArrowRight: 'next', Home: 'first', End: 'last' }[e.key]
-  if (!act || drill || e.target.matches('input, textarea') || $('#promotion').open) return
+  if (!act || drill || e.target.matches('input:not([type=checkbox]), textarea') || $('#promotion').open) return
   e.preventDefault()
   step[act]()
 })
