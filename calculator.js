@@ -3,7 +3,7 @@
 // Bedanya, papan bebas disusun: game.start adalah susunannya, line adalah langkah yang sudah dimainkan dari situ.
 let brush = '' // bidak di kuas ('wq'), 'x' untuk menghapus, atau kosong
 let past = [], future = [] // keadaan papan untuk Undo dan Redo
-let depth = +saved('depth') || 24, seconds = +saved('time') || 0 // batas pencarian pilihan pengguna; 0 detik = tanpa batas
+let depth = +saved('depth') || 18, seconds = +(saved('time') ?? 2) // batas pencarian pilihan pengguna; 0 detik = tanpa batas
 const searchLimit = () => `depth ${depth}${seconds ? ` movetime ${seconds * 1000}` : ''}`
 // keadaan mode yang sedang tidak tampil
 let parked = { game: blank(), ply: 0, line: [], flipped: false, tab: 'hitung' }

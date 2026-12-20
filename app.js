@@ -41,7 +41,7 @@ let shown = [], thinking = 0, searching = false, drill = null
 let reviewing = null // partai yang sedang diulas; tetap jalan walau pengguna pindah ke mode kalkulator (calculator.js)
 const calculating = () => tab === 'hitung'
 const hints = () => calculating() || $('#showBest').checked // tampilkan langkah terbaik: panah dan garis mesin
-let count = +saved('count') || 3, wantIdea = saved('idea') !== 'off' // pilihan pengguna, berlaku di kedua mode
+let count = +saved('count') || 1, wantIdea = saved('idea') !== 'off' // pilihan pengguna, berlaku di kedua mode
 
 const board = Board($('#board'), (from, to) => calculating() ? drop(from, to) : play(from, to))
 const fenAt = p => p ? game.moves[p - 1].after : game.start
