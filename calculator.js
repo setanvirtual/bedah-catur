@@ -3,6 +3,8 @@
 // Bedanya, papan bebas disusun: game.start adalah susunannya, line adalah langkah yang sudah dimainkan dari situ.
 let brush = '' // bidak di kuas ('wq'), 'x' untuk menghapus, atau kosong
 let past = [] // keadaan sebelum tiap perubahan, untuk Undo
+let depth = +saved('depth') || 24, seconds = +saved('time') || 0 // batas pencarian pilihan pengguna; 0 detik = tanpa batas
+const searchLimit = () => `depth ${depth}${seconds ? ` movetime ${seconds * 1000}` : ''}`
 // keadaan mode yang sedang tidak tampil
 let parked = { game: { moves: [], heads: {}, start: START, evals: [], judged: null }, ply: 0, line: [], flipped: false, tab: 'hitung' }
 
@@ -101,6 +103,8 @@ function renderSetup() {
     b.disabled = !possible.includes(k)
     b.ariaPressed = String(rights.includes(k))
   }
+  for (const b of document.querySelectorAll('[data-depth]')) b.ariaPressed = String(+b.dataset.depth === depth)
+  for (const b of document.querySelectorAll('[data-time]')) b.ariaPressed = String(+b.dataset.time === seconds)
   $('#undo').disabled = !past.length
   $('#fen').value = fen
   $('#fen-note').textContent = ''
@@ -116,7 +120,7 @@ function renderBest(best, ending) {
   }
   const san = best && firstSan(here(), best)
   const [title, detail] = fault ? [say('notReady'), say(fault[0], L.side[fault[1]])] : ending ? [ending, '']
-    : best ? [san, `${evalText(whiteView(best.v, here()))}, ${say('depth', best.depth).toLowerCase()}`] : [say('calculating'), '']
+    : best ? [san, say('found', evalText(whiteView(best.v, here())), best.depth, searching)] : [say('calculating'), '']
   button.disabled = !best
   button.textContent = best ? say('playMove', san) : say('bestMove')
   box.className = best ? 'found' : ''
@@ -143,9 +147,12 @@ addEventListener('hashchange', route)
 // ---------- Kejadian ----------
 for (const b of document.querySelectorAll('[data-turn]')) b.addEventListener('click', () => edit(() => {}, b.dataset.turn))
 for (const b of document.querySelectorAll('[data-right]')) b.addEventListener('click', () => edit(() => {}, undefined, b.dataset.right))
+for (const b of document.querySelectorAll('[data-depth]')) b.addEventListener('click', () => { save('depth', depth = +b.dataset.depth); render() })
+for (const b of document.querySelectorAll('[data-time]')) b.addEventListener('click', () => { save('time', seconds = +b.dataset.time); render() })
 $('#playBest').addEventListener('click', playBest)
 $('#undo').addEventListener('click', undo)
 $('#startBoard').addEventListener('click', () => place(START))
+$('#emptyBoard').addEventListener('click', () => place('8/8/8/8/8/8/8/8 w - - 0 1'))
 $('#kingsOnly').addEventListener('click', () => place('4k3/8/8/8/8/8/8/4K3 w - - 0 1'))
 $('#position').addEventListener('submit', e => {
   e.preventDefault()

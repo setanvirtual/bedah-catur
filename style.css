@@ -87,6 +87,7 @@ i:is(.wq, .bq) { background-position-x: 80% } i:is(.wk, .bk) { background-positi
 .steps button { flex: 1; min-height: 44px; background: var(--raised); font-size: 22px; line-height: 1 }
 .steps #flip { flex: 2; font-size: 15px }
 .steps button:hover { background: #4a3d6b }
+.setup { margin-top: 6px } .setup button { font-size: 15px; white-space: nowrap } [data-mode=review] .setup { display: none }
 
 /* ---------- Grafik ---------- */
 .graph { position: relative; height: 72px; margin: 10px 0 0 calc(var(--bar) + 6px); background: #0f0a1c; border-radius: 6px }
@@ -142,6 +143,8 @@ tbody tr { border-top: 1px solid var(--rule) } tbody :is(th, td) { padding: 5px 
 #best { min-height: 104px; padding-top: 18px } #best h2 { font-size: 24px } #best.found h2 { font-size: 34px; line-height: 1.2 }
 #best p { color: var(--soft); margin: 0 } #hitung .lines { margin-top: 14px }
 h3 { margin: 16px 0 6px; font-size: 16px; font-weight: 600 } .help, #fen-note { color: var(--soft); font-size: 14px } .help { margin-bottom: 8px }
+.limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 18px } .limits .row { flex-wrap: nowrap; gap: 5px }
+.limits button { flex: 1; min-width: 0; padding-inline: 2px !important; white-space: nowrap } .limits + .help { margin: 6px 0 0 }
 .rights { display: grid; grid-template-columns: repeat(4, 1fr) } .rights button { padding-inline: 4px !important; font-size: 14px; white-space: nowrap } .row button:disabled { opacity: .45; cursor: default }
 #position { margin-top: 16px } #fen { font-size: 14px } #fen-note { min-height: 21px; margin-top: 4px }
 #coach, #drill { min-height: 148px; margin-bottom: 6px }

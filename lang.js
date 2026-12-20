@@ -40,7 +40,10 @@ const TEXT = {
 
     bestMove: 'Best move', playMove: san => `Play ${san}`, undo: 'Undo', calculating: 'Calculating…',
     toMove: 'Side to move', castling: 'Castling', castle: (side, short) => `${side} ${short ? 'O-O' : 'O-O-O'}`,
-    setUp: 'Set up the board', kingsOnly: 'Kings only', erase: 'Eraser',
+    found: (value, depth, busy) => `${value}, depth ${depth}${busy ? ', still searching…' : ''}`,
+    searchDepth: 'Search depth', searchTime: 'Search time', noLimit: 'No time limit',
+    limitHelp: 'The search stops at whichever limit comes first. Deeper is stronger but slower.',
+    setUp: 'Set up the board', resetBoard: 'Reset board', emptyBoard: 'Empty board', kingsOnly: 'Kings only', erase: 'Eraser',
     setUpHelp: 'Drag pieces onto the board, or tap a piece and then tap squares. ✕ erases. A legal move on the board is played as a move.',
     fen: 'Position code (FEN)', load: 'Load', copy: 'Copy', copied: 'Copied.', copyByHand: 'The code is selected. Copy it with Ctrl+C.',
     badFen: 'That code could not be read.',
@@ -136,7 +139,10 @@ const TEXT = {
 
     bestMove: 'Langkah terbaik', playMove: san => `Mainkan ${san}`, undo: 'Urungkan', calculating: 'Menghitung…',
     toMove: 'Giliran', castling: 'Rokade', castle: (side, short) => `${side} ${short ? 'O-O' : 'O-O-O'}`,
-    setUp: 'Susun papan', kingsOnly: 'Hanya raja', erase: 'Penghapus',
+    found: (value, depth, busy) => `${value}, kedalaman ${depth}${busy ? ', masih mencari…' : ''}`,
+    searchDepth: 'Kedalaman pencarian', searchTime: 'Waktu pencarian', noLimit: 'Tanpa batas waktu',
+    limitHelp: 'Pencarian berhenti di batas yang lebih dulu tercapai. Makin dalam makin kuat, tetapi makin lama.',
+    setUp: 'Susun papan', resetBoard: 'Reset papan', emptyBoard: 'Kosongkan', kingsOnly: 'Hanya raja', erase: 'Penghapus',
     setUpHelp: 'Seret bidak ke papan, atau ketuk bidaknya lalu ketuk petak. ✕ menghapus. Langkah yang sah di papan dihitung sebagai langkah.',
     fen: 'Kode posisi (FEN)', load: 'Muat', copy: 'Salin', copied: 'Tersalin.', copyByHand: 'Kodenya sudah dipilih. Salin dengan Ctrl+C.',
     badFen: 'Kode itu tidak terbaca.',

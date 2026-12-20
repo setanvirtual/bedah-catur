@@ -36,7 +36,7 @@ Engine.failed = () => { $('#progress p').textContent = say('engineFailed') }
 const pool = [], live = new Engine(3)
 let game = { moves: [], heads: {}, start: START, evals: [], judged: null }
 let ply = 0, line = [], flipped = false, tab = 'partai' // line: langkah percobaan dari posisi ply
-let shown = [], thinking = 0, drill = null
+let shown = [], thinking = 0, searching = false, drill = null
 let reviewing = null // partai yang sedang diulas; tetap jalan walau pengguna pindah ke mode kalkulator (calculator.js)
 const calculating = () => tab === 'hitung'
 const hints = () => calculating() || $('#showBest').checked // tampilkan langkah terbaik: panah dan garis mesin
@@ -195,10 +195,12 @@ async function think() {
   await live.idle
   if (id !== thinking || !['langkah', 'hitung'].includes(tab) || (calculating() && faultOf(fen)) || new Chess(fen).isGameOver()) return
   let timer = 0
-  live.search(uciPosition(game.start, [...game.moves.slice(0, ply), ...line]), 'depth 24', lines => {
+  searching = true
+  const found = await live.search(uciPosition(game.start, [...game.moves.slice(0, ply), ...line]), calculating() ? searchLimit() : 'depth 24', lines => {
     if (id !== thinking || lines[0].depth < 10) return // pencarian awal masih berganti-ganti, panahnya akan berkedip
     timer ||= setTimeout(() => { timer = 0; if (id === thinking) { shown = lines; renderLines() } }, 150)
   })
+  if (id === thinking) { searching = false; shown = found; renderLines() }
 }
 
 function renderMoves() {

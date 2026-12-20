@@ -36,6 +36,11 @@
       <button type="button" data-go="last" data-aria="last">»</button>
       <button type="button" id="flip" data-t="flip">Flip board</button>
     </nav>
+    <div class="steps setup" role="group" data-aria="setUp">
+      <button type="button" id="startBoard" data-t="resetBoard">Reset board</button>
+      <button type="button" id="emptyBoard" data-t="emptyBoard">Empty board</button>
+      <button type="button" id="kingsOnly" data-t="kingsOnly">Kings only</button>
+    </div>
     <div id="graph" class="graph" hidden>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path></path></svg>
       <div id="dots"></div>
@@ -113,6 +118,27 @@
         <button type="button" id="undo" data-t="undo">Undo</button>
       </div>
       <ol class="lines" data-aria="bestLines"></ol>
+      <div class="limits">
+        <div>
+          <h3 data-t="searchDepth">Search depth</h3>
+          <div class="row" role="group" data-aria="searchDepth">
+            <button type="button" data-depth="12">12</button>
+            <button type="button" data-depth="18">18</button>
+            <button type="button" data-depth="24">24</button>
+            <button type="button" data-depth="30">30</button>
+          </div>
+        </div>
+        <div>
+          <h3 data-t="searchTime">Search time</h3>
+          <div class="row" role="group" data-aria="searchTime">
+            <button type="button" data-time="2">2 s</button>
+            <button type="button" data-time="5">5 s</button>
+            <button type="button" data-time="10">10 s</button>
+            <button type="button" data-time="0" data-aria="noLimit">∞</button>
+          </div>
+        </div>
+      </div>
+      <p class="help" data-t="limitHelp">The search stops at whichever limit comes first. Deeper is stronger but slower.</p>
       <h3 data-t="toMove">Side to move</h3>
       <div class="row" role="group" data-aria="toMove">
         <button type="button" data-turn="w" data-t="side.w">White</button>
@@ -127,10 +153,6 @@
       </div>
       <h3 data-t="setUp">Set up the board</h3>
       <p class="help" data-t="setUpHelp">Drag pieces onto the board, or tap a piece and then tap squares. ✕ erases. A legal move on the board is played as a move.</p>
-      <div class="row">
-        <button type="button" id="startBoard" data-t="first">Starting position</button>
-        <button type="button" id="kingsOnly" data-t="kingsOnly">Kings only</button>
-      </div>
       <form id="position">
         <label for="fen" data-t="fen">Position code (FEN)</label>
         <div class="row">
